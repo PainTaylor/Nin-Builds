@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Planejador de builds de Nin Online com atributos, dano de jutsus e árvores de talentos.">
+  <title>Nin Build Forge</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="Nin Build Forge">
+      <span class="brand-mark">忍</span>
+      <span><strong>NIN BUILD</strong><small>FORGE · 6.0.6.1</small></span>
+    </a>
+    <nav class="main-nav" aria-label="Seções">
+      <button class="nav-link active" data-view="builder">Build</button>
+      <button class="nav-link" data-view="talents">Talentos</button>
+      <button class="nav-link" data-view="clans">Clãs</button>
+    </nav>
+    <div class="top-actions">
+      <select id="savedBuilds" aria-label="Builds salvas"><option value="">Builds salvas</option></select>
+      <button class="ghost-btn" id="shareBuild">Copiar link</button>
+      <button class="accent-btn" id="saveBuild">Salvar build</button>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="view active" id="view-builder">
+      <div class="hero shell">
+        <div>
+          <p class="eyebrow">PLANEJADOR DE BUILD</p>
+          <h1>Monte seu ninja.<br><em>Veja o resultado na hora.</em></h1>
+          <p class="hero-copy">Atributos, escalas de dano e talentos em um único fluxo. Escolha a vila e o clã para abrir a árvore certa.</p>
+        </div>
+        <div class="hero-summary">
+          <span>Build atual</span>
+          <strong id="heroBuildName">Meu Ninja</strong>
+          <div><b id="heroVillage">Sem vila</b><i></i><b id="heroClan">Sem clã</b><i></i><b id="heroLevel">Nível 70</b></div>
+        </div>
+      </div>
+
+      <div class="shell build-grid">
+        <section class="panel setup-panel">
+          <div class="section-heading"><div><span>01</span><p>IDENTIDADE</p><h2>Comece pela origem</h2></div></div>
+          <label class="field-label" for="characterName">Nome da build</label>
+          <input class="text-input" id="characterName" value="Meu Ninja" maxlength="40">
+
+          <label class="field-label">Vila</label>
+          <div class="village-grid" id="villageOptions"></div>
+
+          <div id="clanChooser" class="clan-chooser hidden">
+            <label class="field-label">Clã de <span id="selectedVillageLabel"></span></label>
+            <div class="clan-grid" id="clanOptions"></div>
+          </div>
+
+          <div class="level-row">
+            <div><label class="field-label" for="level">Nível</label><input id="level" class="number-input" type="number" min="1" max="70" value="70"></div>
+            <input id="levelRange" type="range" min="1" max="70" value="70" aria-label="Nível">
+            <b id="levelBadge">70</b>
+          </div>
+
+          <label class="field-label">Maestrias <small>escolha até 2</small></label>
+          <div class="mastery-grid" id="masteryOptions"></div>
+        </section>
+
+        <section class="panel attributes-panel">
+          <div class="section-heading split"><div><span>02</span><p>ATRIBUTOS</p><h2>Distribua seus pontos</h2></div><div class="point-bank"><small>DISPONÍVEIS</small><strong id="attributeRemaining">0</strong></div></div>
+          <div class="attribute-list" id="attributeList"></div>
+          <div class="budget-bar"><span id="budgetFill"></span></div>
+          <div class="budget-copy"><span><b id="attributeUsed">0</b> alocados</span><span><b id="attributeTotal">0</b> pontos no nível</span></div>
+          <button class="reset-btn" id="resetAttributes">Redistribuir atributos</button>
+        </section>
+
+        <section class="panel combat-panel">
+          <div class="section-heading"><div><span>03</span><p>RESULTADO</p><h2>Resumo de combate</h2></div></div>
+          <div class="combat-stats">
+            <article><small>VIDA</small><strong id="hpValue">0</strong><span>210 + FORT × 8</span></article>
+            <article><small>CHAKRA</small><strong id="chakraValue">0</strong><span>25 + CHK × 5</span></article>
+            <article><small>ATAQUE</small><strong id="autoValue">0</strong><span>desarmado</span></article>
+          </div>
+          <div class="tools-grid">
+            <article><span>Kunai</span><strong id="kunaiValue">0</strong><small>21 + STR × 0,5</small></article>
+            <article><span>Shuriken</span><strong id="shurikenValue">0</strong><small>21 + INT × 0,5</small></article>
+            <article><span>Senbon</span><strong id="senbonValue">0</strong><small>21 + CHK × 0,5</small></article>
+          </div>
+          <div class="selection-card" id="originSummary"></div>
+        </section>
+      </div>
+
+      <section class="shell jutsu-section">
+        <div class="section-heading wide"><div><span>04</span><p>ESCALA DE DANO</p><h2>Jutsus das suas maestrias</h2></div><div class="legend"><i></i> Disponível <i></i> Requisito pendente</div></div>
+        <div id="jutsuGrid" class="jutsu-grid"></div>
+      </section>
+    </section>
+
+    <section class="view" id="view-talents">
+      <div class="talent-head shell">
+        <div><p class="eyebrow">SISTEMA 6.0.6.1</p><h1>Árvores de <em>talentos</em></h1><p>511 talentos preservados do sistema anexado, com pré-requisitos, custos e escolhas exclusivas.</p></div>
+        <div class="talent-points"><span>PONTOS</span><strong><b id="talentRemaining">0</b> / <i id="talentTotal">0</i></strong><small id="talentSpent">0 gastos</small></div>
+      </div>
+      <div class="talent-gate shell" id="talentGate"></div>
+      <div class="talent-workspace shell" id="talentWorkspace">
+        <aside class="path-sidebar"><div class="path-title">ÁRVORES LIBERADAS</div><div id="pathTabs"></div><button id="resetTalents" class="reset-btn">Redefinir talentos</button></aside>
+        <section class="tree-panel">
+          <div class="tree-toolbar"><div><strong id="activePathName">Combate</strong><span id="activePathMeta"></span></div><label>Buscar <input id="talentSearch" type="search" placeholder="Nome ou efeito"></label></div>
+          <div class="tree-scroll" id="treeScroll"><svg id="talentTree" role="img" aria-label="Árvore de talentos"></svg></div>
+        </section>
+        <aside class="talent-detail" id="talentDetail"></aside>
+      </div>
+    </section>
+
+    <section class="view" id="view-clans">
+      <div class="clans-head shell"><div><p class="eyebrow">15 CLÃS · 75 JUTSUS</p><h1>Arquivo de <em>clãs</em></h1><p>Escolha uma vila para comparar os cinco clãs disponíveis e suas técnicas exclusivas.</p></div><div id="clanVillageTabs" class="clan-village-tabs"></div></div>
+      <div class="shell clan-catalog" id="clanCatalog"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
