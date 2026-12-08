@@ -6,6 +6,20 @@
   <meta name="description" content="Planejador de builds de Nin Online com atributos, dano de jutsus e árvores de talentos.">
   <title>Nin Build Forge</title>
   <link rel="stylesheet" href="styles.css">
+  <style>
+    #talentos, #top { scroll-margin-top: 126px }
+    .main-nav a { color: inherit; text-decoration: none }
+    .main-nav a:hover { background: #e5e2d8 }
+    .damage-note { color: var(--muted); font-size: .8rem; line-height: 1.5; margin: 8px 0 14px }
+    .clan-archive { padding: 0 0 36px }
+    .clan-archive summary { font-weight: 700; cursor: pointer }
+    #talentos .path-tab { font-size: .875rem }
+    @media (min-width: 761px) and (max-width: 1100px) {
+      #talentWorkspace { grid-template-columns: 180px minmax(0, 1fr); height: auto; min-height: 0 }
+      #talentWorkspace .tree-panel { height: 540px }
+      #talentDetail { position: static; grid-column: 1 / -1; width: auto; height: auto; min-height: 100px; box-shadow: none }
+    }
+  </style>
 </head>
 <body>
   <header class="topbar">
@@ -14,9 +28,8 @@
       <span><strong>NIN BUILD</strong><small>FORGE · 6.0.6.1</small></span>
     </a>
     <nav class="main-nav" aria-label="Seções">
-      <button class="nav-link active" data-view="builder">Build</button>
-      <button class="nav-link" data-view="talents">Talentos</button>
-      <button class="nav-link" data-view="clans">Clãs</button>
+      <a class="nav-link" href="#top">Build</a>
+      <a class="nav-link" id="talentNav" href="#talentos" hidden>Talentos</a>
     </nav>
     <div class="top-actions">
       <select id="savedBuilds" aria-label="Builds salvas"><option value="">Builds salvas</option></select>
@@ -74,6 +87,12 @@
 
         <section class="panel combat-panel">
           <div class="section-heading"><div><span>03</span><p>RESULTADO</p><h2>Resumo de combate</h2></div></div>
+          <label class="field-label" for="damageTarget">Alvo da estimativa de dano</label>
+          <select class="text-input" id="damageTarget">
+            <option value="neutral">Sem alvo específico</option>
+            <option value="player">Ninja inimigo (PvP)</option>
+          </select>
+          <p class="damage-note">Os valores incluem os bônus permanentes dos talentos. Efeitos que dependem de condições de combate aparecem no detalhe do talento.</p>
           <div class="combat-stats">
             <article><small>VIDA</small><strong id="hpValue">0</strong><span>210 + FORT × 8</span></article>
             <article><small>CHAKRA</small><strong id="chakraValue">0</strong><span>25 + CHK × 5</span></article>
@@ -94,9 +113,9 @@
       </section>
     </section>
 
-    <section class="view" id="view-talents">
+    <section id="talentos" hidden>
       <div class="talent-head shell">
-        <div><p class="eyebrow">SISTEMA 6.0.6.1</p><h1>Árvores de <em>talentos</em></h1><p>511 talentos preservados do sistema anexado, com pré-requisitos, custos e escolhas exclusivas.</p></div>
+        <div><h2>Árvores de talentos</h2><p>Aprenda talentos e confira os bônus no resumo de combate e nos jutsus acima.</p></div>
         <div class="talent-points"><span>PONTOS</span><strong><b id="talentRemaining">0</b> / <i id="talentTotal">0</i></strong><small id="talentSpent">0 gastos</small></div>
       </div>
       <div class="talent-gate shell" id="talentGate"></div>
@@ -110,10 +129,11 @@
       </div>
     </section>
 
-    <section class="view" id="view-clans">
-      <div class="clans-head shell"><div><p class="eyebrow">15 CLÃS · 75 JUTSUS</p><h1>Arquivo de <em>clãs</em></h1><p>Escolha uma vila para comparar os cinco clãs disponíveis e suas técnicas exclusivas.</p></div><div id="clanVillageTabs" class="clan-village-tabs"></div></div>
-      <div class="shell clan-catalog" id="clanCatalog"></div>
-    </section>
+    <details class="shell clan-archive">
+      <summary>Consultar os clãs e seus jutsus</summary>
+      <div class="clans-head"><div id="clanVillageTabs" class="clan-village-tabs"></div></div>
+      <div class="clan-catalog" id="clanCatalog"></div>
+    </details>
   </main>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

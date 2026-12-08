@@ -18,6 +18,9 @@
     Mist: ['Névoa', '霧', 'Kirigakure']
   };
   const TALENTS = new Map();
+  const CLAN_PATH_INDEX = PATHS.findIndex(path => path.id === 'clan');
+  const ELEMENTS = new Set(['Fire', 'Wind', 'Lightning', 'Earth', 'Water']);
+  const formatDamage = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
   PATHS.forEach((path, pathIndex) => path.talents.forEach(talent => {
     talent.pathIndex = pathIndex;
     TALENTS.set(talent.id, talent);
@@ -25,7 +28,7 @@
 
   const initialState = {
     name: 'Meu Ninja', level: 70, village: '', clan: '', masteries: [],
-    stats: { str: 5, for: 5, int: 5, agi: 5, cha: 5 }, learned: [], activePath: 0, selectedTalent: ''
+    stats: { str: 5, for: 5, int: 5, agi: 5, cha: 5 }, learned: [], activePath: 0, selectedTalent: '', damageTarget: 'neutral'
   };
   let state = loadInitial();
   let catalogVillage = state.village || 'Leaf';
@@ -63,6 +66,8 @@
     next.learned = Array.isArray(value.learned) ? value.learned.filter(id => TALENTS.has(id)) : [];
     next.activePath = clamp(Number(value.activePath) || 0, 0, PATHS.length - 1);
     next.selectedTalent = TALENTS.has(value.selectedTalent) ? value.selectedTalent : '';
+    next.damageTarget = value.damageTarget === 'player' ? 'player' : 'neutral';
+    if (!next.clan) next.learned = next.learned.filter(id => TALENTS.get(id).pathId !== 'clan');
     return next;
   }
 
@@ -87,11 +92,30 @@
   function talentSpent() { return state.learned.reduce((sum, id) => sum + (TALENTS.get(id)?.cost || 0), 0); }
   function spentInPath(pathId, except = '') { return state.learned.reduce((sum, id) => { const talent = TALENTS.get(id); return sum + (id !== except && talent?.pathId === pathId ? talent.cost : 0); }, 0); }
 
+  function loadClanTree() {
+    const techniques = new Map(clanJutsus(state.clan).map(jutsu => [jutsu.id, jutsu]));
+    for (const slot of PATHS[CLAN_PATH_INDEX].talents) {
+      const technique = techniques.get(slot.id);
+      const name = technique
+        ? PT.clanJutsuName?.[technique.name] || technique.name
+        : slot.isRoot ? state.clan : `Nó ${slot.id.split('.')[1].toUpperCase()}`;
+      TALENTS.set(slot.id, {
+        ...slot,
+        name,
+        text: technique ? PT.clanJutsuText?.[technique.gift.text] || technique.gift.text
+          : 'Nó de progressão. O efeito deste nó não está disponível nos dados da árvore.',
+        gift: technique?.gift
+      });
+    }
+  }
+
   function renderAll() {
+    loadClanTree();
+    const bonuses = activeBonuses();
     renderIdentity();
     renderAttributes();
-    renderCombat();
-    renderJutsus();
+    renderCombat(bonuses);
+    renderJutsus(bonuses);
     renderTalentHeader();
     renderPathTabs();
     renderTalentTree();
@@ -145,24 +169,57 @@
       </div>`).join('');
   }
 
-  function renderCombat() {
+  function activeBonuses() {
+    const totals = new Map();
+    for (const id of state.learned) {
+      const talent = TALENTS.get(id);
+      if (!talent || !pathUnlocked(PATHS[talent.pathIndex]) || state.level < talent.level) continue;
+      for (const bonus of talent.bonuses || []) {
+        if (bonus.unit !== 'Percent' || (bonus.condition && bonus.condition !== 'None') || bonus.conditionText) continue;
+        totals.set(bonus.effect, (totals.get(bonus.effect) || 0) + bonus.value);
+      }
+    }
+    return totals;
+  }
+
+  function applyBonuses(base, bonuses, effects, damage = false) {
+    const targetBonus = damage && state.damageTarget === 'player' ? bonuses.get('PlayerDamage') || 0 : 0;
+    const total = effects.reduce((sum, effect) => sum + (bonuses.get(effect) || 0), targetBonus);
+    return { amount: base * (1 + total / 10000), percent: total / 100 };
+  }
+
+  function jutsuDamageEffects(mastery, stat) {
+    const effects = ['JutsuDamage', 'AllDamage'];
+    if (ELEMENTS.has(mastery)) effects.push('ElementalJutsuDamage', 'MasteredNatureDamage', `${mastery}JutsuDamage`);
+    if (mastery === 'Taijutsu') effects.push('TaijutsuDamage');
+    if (mastery === 'Weapon Master') effects.push('WeaponDamage');
+    if (mastery === 'Medical' && stat === 'int') effects.push('MedicalJutsuDamage');
+    return effects;
+  }
+
+  function renderCombat(bonuses) {
     const f = DATA.formulas;
     const hp = f.hpBase + state.stats.for * f.hpScale;
     const chakra = f.chakraBase + state.stats.cha * f.chakraScale;
     const auto = 5 + Math.floor(state.level / 3) + Math.floor((state.stats[f.unarmedStat] - 5) * f.unarmedScale);
     const tool = (base, stat, scale) => base + Math.floor(state.stats[stat] * scale);
-    $('#hpValue').textContent = hp;
-    $('#chakraValue').textContent = chakra;
-    $('#autoValue').textContent = auto;
-    $('#kunaiValue').textContent = tool(f.kunaiBase, f.kunaiStat, f.kunaiScale);
-    $('#shurikenValue').textContent = tool(f.shurikenBase, f.shurikenStat, f.shurikenScale);
-    $('#senbonValue').textContent = tool(f.senbonBase, f.senbonStat, f.senbonScale);
+    const show = (id, base, effects, damage) => {
+      $(id).textContent = formatDamage.format(applyBonuses(base, bonuses, effects, damage).amount);
+    };
+    $('#damageTarget').value = state.damageTarget;
+    show('#hpValue', hp, ['MaxHealth']);
+    show('#chakraValue', chakra, ['MaxChakra']);
+    show('#autoValue', auto, ['MeleeDamage', 'TaijutsuDamage', 'AllDamage'], true);
+    const thrownEffects = ['WeaponDamage', 'NinjaToolDamage', 'AllDamage'];
+    show('#kunaiValue', tool(f.kunaiBase, f.kunaiStat, f.kunaiScale), thrownEffects, true);
+    show('#shurikenValue', tool(f.shurikenBase, f.shurikenStat, f.shurikenScale), thrownEffects, true);
+    show('#senbonValue', tool(f.senbonBase, f.senbonStat, f.senbonScale), thrownEffects, true);
     const origin = state.village ? `<strong>${VILLAGE_META[state.village][0]}</strong>${state.clan ? ` · ${esc(state.clan)}` : ' · escolha um clã'}` : '<strong>Origem pendente</strong> · escolha uma vila';
     const mastery = state.masteries.length ? state.masteries.join(' + ') : 'Escolha suas maestrias';
     $('#originSummary').innerHTML = `${origin}<br>${esc(mastery)}`;
   }
 
-  function renderJutsus() {
+  function renderJutsus(bonuses) {
     const host = $('#jutsuGrid');
     if (!state.masteries.length) {
       host.innerHTML = '<div class="empty-state"><strong>Escolha suas maestrias</strong>Os jutsus, requisitos e dano calculado aparecerão aqui.</div>';
@@ -173,11 +230,15 @@
       const stat = jutsu.statReq?.stat || 'int';
       const statValue = state.stats[stat] || 0;
       const unlocked = state.level >= jutsu.levelReq && statValue >= (jutsu.statReq?.value || 0);
-      const damage = jutsu.baseDamage + Math.floor(statValue * jutsu.scaling);
+      const base = jutsu.baseDamage + Math.floor(statValue * jutsu.scaling);
+      const utility = mastery === 'Medical' && stat === 'cha';
+      const result = base && !utility ? applyBonuses(base, bonuses, jutsuDamageEffects(mastery, stat), true) : { amount: base, percent: 0 };
+      const talentBonus = result.percent ? ` · ${result.percent > 0 ? '+' : ''}${formatDamage.format(result.percent)}% dos talentos` : '';
+      const metric = utility ? (jutsu.name === 'Chakra Transfer' ? 'CHAKRA' : 'CURA') : 'DANO';
       cards.push(`<article class="jutsu-card ${unlocked ? '' : 'locked'}">
         <div><span class="mastery">${esc(mastery.toUpperCase())}</span><h3>${esc(jutsu.name)}</h3><div class="requirements">Nv. ${jutsu.levelReq} · ${ATTRS[stat]?.[1] || stat.toUpperCase()} ${jutsu.statReq?.value || 0}</div></div>
-        <div class="jutsu-damage"><strong>${damage}</strong><small>${unlocked ? 'DANO' : 'BLOQUEADO'}</small></div>
-        <div class="jutsu-formula">${jutsu.baseDamage} base + ${ATTRS[stat]?.[1] || stat.toUpperCase()} × ${String(jutsu.scaling).replace('.', ',')}</div>
+        <div class="jutsu-damage"><strong>${formatDamage.format(result.amount)}</strong><small>${unlocked ? metric : 'BLOQUEADO'}</small></div>
+        <div class="jutsu-formula">${jutsu.baseDamage} base + ${ATTRS[stat]?.[1] || stat.toUpperCase()} × ${String(jutsu.scaling).replace('.', ',')}${talentBonus}</div>
       </article>`);
     }));
     host.innerHTML = cards.join('');
@@ -190,14 +251,13 @@
     $('#talentSpent').textContent = `${spent} gastos`;
     $('#talentRemaining').textContent = total - spent;
     const ready = Boolean(state.village && state.clan);
+    $('#talentos').hidden = !ready;
+    $('#talentNav').hidden = !ready;
     const gate = $('#talentGate');
     gate.classList.toggle('ready', ready);
-    gate.innerHTML = ready
-      ? `<strong>${VILLAGE_META[state.village][0]} · ${esc(state.clan)}</strong> — árvores gerais liberadas e árvore de clã vinculada a ${esc(state.clan)}.`
-      : state.village
-        ? `<strong>${VILLAGE_META[state.village][0]} selecionada.</strong> Escolha um clã na aba Build para liberar as árvores e o caminho de clã.`
-        : '<strong>Escolha sua origem.</strong> Selecione vila e clã na aba Build para liberar o sistema de talentos.';
-    $('#talentWorkspace').style.opacity = ready ? '1' : '.55';
+    gate.textContent = ready
+      ? `${VILLAGE_META[state.village][0]} · ${state.clan}. A árvore de clã inclui os cinco jutsus do anexo. Nós com efeitos ainda desconhecidos aparecem com códigos de progressão.`
+      : '';
   }
 
   function pathUnlocked(path) {
@@ -210,7 +270,8 @@
     host.innerHTML = PATHS.map((path, index) => {
       const learned = state.learned.filter(id => TALENTS.get(id)?.pathId === path.id).length;
       const locked = !pathUnlocked(path);
-      return `<button class="path-tab ${index === state.activePath ? 'active' : ''} ${locked ? 'locked' : ''}" data-path="${index}">${esc(pathName(path))}<span>${locked ? `Nv. ${path.unlockLevel}` : learned}</span></button>`;
+      const label = path.id === 'clan' && state.clan ? `Clã: ${state.clan}` : pathName(path);
+      return `<button class="path-tab ${index === state.activePath ? 'active' : ''} ${locked ? 'locked' : ''}" data-path="${index}" aria-pressed="${index === state.activePath}">${esc(label)}<span>${locked ? `Nv. ${path.unlockLevel}` : learned}</span></button>`;
     }).join('');
   }
 
@@ -257,7 +318,7 @@
   function renderTalentTree() {
     const path = PATHS[state.activePath];
     const svg = $('#talentTree');
-    $('#activePathName').textContent = pathName(path);
+    $('#activePathName').textContent = path.id === 'clan' && state.clan ? `Clã ${state.clan}` : pathName(path);
     $('#activePathMeta').textContent = path.id === 'clan' && state.clan ? `${state.clan} · abre no nível ${path.unlockLevel}` : `${path.talents.filter(t => t.name).length} talentos · abre no nível ${path.unlockLevel}`;
     if (!path.talents.length) { svg.innerHTML = ''; return; }
     const xs = path.talents.map(t => t.x); const ys = path.talents.map(t => t.y);
@@ -273,12 +334,12 @@
       const parent = byId.get(parentId); if (!parent) return;
       html += `<line class="talent-edge ${learned.has(talent.id) && learned.has(parentId) ? 'learned' : ''}" x1="${parent.x}" y1="${parent.y}" x2="${talent.x}" y2="${talent.y}"></line>`;
     }));
-    path.talents.forEach(talent => {
+    path.talents.map(slot => TALENTS.get(slot.id)).forEach(talent => {
       const isLearned = learned.has(talent.id);
       const status = isLearned ? 'learned' : checkLearn(talent).ok ? 'available' : 'locked';
       const radius = talent.size === 'Apex' ? 17 : talent.size === 'Capstone' ? 15 : talent.size === 'Grand' ? 13 : talent.size === 'Major' ? 11 : talent.name ? 9 : 3;
       const lines = talent.name ? wrap(talentName(talent)) : [];
-      html += `<g class="talent-node ${status}" data-talent="${talent.id}"><circle cx="${talent.x}" cy="${talent.y}" r="${radius}"></circle>${lines.map((line, i) => `<text x="${talent.x}" y="${talent.y + radius + 13 + i * 11}" text-anchor="middle">${esc(line)}</text>`).join('')}</g>`;
+      html += `<g class="talent-node ${status}" data-talent="${talent.id}"><title>${esc(talentName(talent))}</title><circle cx="${talent.x}" cy="${talent.y}" r="${radius}"></circle>${lines.map((line, i) => `<text x="${talent.x}" y="${talent.y + radius + 13 + i * 11}" text-anchor="middle">${esc(line)}</text>`).join('')}</g>`;
     });
     svg.innerHTML = html;
     applyTalentSearch();
@@ -305,12 +366,16 @@
     }
     const isLearned = learnedSet().has(talent.id);
     const status = isLearned ? checkRemove(talent) : checkLearn(talent);
-    const bonuses = (talent.bonuses || []).map(bonus => `<li><b>${esc(bonus.display || '')}</b> ${esc(effectLabel(bonus))}</li>`).join('');
+    const bonuses = (talent.bonuses || []).map(bonus => {
+      const condition = PT.conditionText?.[bonus.conditionText] || bonus.conditionText;
+      return `<li><b>${esc(bonus.display || '')}</b> ${esc(effectLabel(bonus))}${condition ? ` · ${esc(condition)}` : ''}</li>`;
+    }).join('');
     const parents = (talent.parents || []).map(id => talentName(TALENTS.get(id) || { name: id })).join(' ou ');
     host.innerHTML = `<div class="detail-path">${esc(pathName(PATHS[talent.pathIndex]).toUpperCase())}</div>
       <h2>${esc(talentName(talent))}</h2>
       <div class="detail-chips"><span class="detail-chip">${talent.cost} pts</span><span class="detail-chip">Nível ${talent.level}</span>${talent.pathPointsNeeded ? `<span class="detail-chip">${talent.pathPointsNeeded} na árvore</span>` : ''}</div>
       ${talentText(talent) ? `<p>${esc(talentText(talent))}</p>` : ''}
+      ${talent.gift ? `<p>${esc(PT.clanJutsuKind?.[talent.gift.kind] || talent.gift.kind)}</p>` : ''}
       <h3>PRÉ-REQUISITOS</h3><p>${talent.isRoot ? 'Talento inicial' : esc(parents || 'Conexão anterior')}${talent.choice ? `<br>Escolha exclusiva: ${esc(talent.choice)}` : ''}</p>
       ${bonuses ? `<h3>EFEITOS</h3><ul>${bonuses}</ul>` : ''}
       ${talent.name ? `<button class="talent-action ${isLearned ? 'remove' : ''}" ${status.ok ? '' : 'disabled'}>${isLearned ? 'Remover talento' : 'Aprender talento'}</button>` : ''}
@@ -333,13 +398,26 @@
 
   function savedBuilds() { try { return JSON.parse(localStorage.getItem('nin.build.forge.saved') || '{}'); } catch (_) { return {}; } }
   function renderSavedBuilds() { const select = $('#savedBuilds'); const current = select.value; select.innerHTML = '<option value="">Builds salvas</option>' + Object.keys(savedBuilds()).sort().map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join(''); if (savedBuilds()[current]) select.value = current; }
-  function showView(name) { $$('.view').forEach(view => view.classList.toggle('active', view.id === `view-${name}`)); $$('.nav-link').forEach(button => button.classList.toggle('active', button.dataset.view === name)); window.scrollTo({ top: 0, behavior: 'smooth' }); if (name === 'talents') setTimeout(renderTalentTree, 30); }
+  function setClan(clan) {
+    if (state.clan === clan) return;
+    state.clan = clan;
+    state.learned = state.learned.filter(id => TALENTS.get(id).pathId !== 'clan');
+    state.activePath = clan ? CLAN_PATH_INDEX : 0;
+    state.selectedTalent = '';
+    $('#treeScroll').scrollLeft = 0;
+  }
 
   document.addEventListener('click', event => {
     const village = event.target.closest('[data-village]');
-    if (village) { state.village = village.dataset.village; state.clan = ''; catalogVillage = state.village; renderAll(); return; }
+    if (village && state.village !== village.dataset.village) {
+      state.village = village.dataset.village;
+      setClan('');
+      catalogVillage = state.village;
+      renderAll();
+      return;
+    }
     const clan = event.target.closest('[data-clan]');
-    if (clan) { state.clan = clan.dataset.clan; renderAll(); return; }
+    if (clan) { setClan(clan.dataset.clan); renderAll(); return; }
     const mastery = event.target.closest('[data-mastery]');
     if (mastery) { const value = mastery.dataset.mastery; state.masteries = state.masteries.includes(value) ? state.masteries.filter(item => item !== value) : [...state.masteries, value].slice(0, 2); renderAll(); return; }
     const stat = event.target.closest('[data-stat]');
@@ -350,8 +428,6 @@
     if (node) { state.selectedTalent = node.dataset.talent; renderTalentTree(); renderTalentDetail(); persist(); return; }
     const catalog = event.target.closest('[data-catalog-village]');
     if (catalog) { catalogVillage = catalog.dataset.catalogVillage; renderClanCatalog(); return; }
-    const nav = event.target.closest('[data-view]');
-    if (nav) showView(nav.dataset.view);
     if (event.target.closest('.talent-action')) {
       const talent = TALENTS.get(state.selectedTalent); const isLearned = learnedSet().has(talent.id); const status = isLearned ? checkRemove(talent) : checkLearn(talent);
       if (!status.ok) return toast(status.reason);
@@ -361,6 +437,7 @@
   });
 
   $('#characterName').addEventListener('input', event => { state.name = event.target.value || 'Meu Ninja'; $('#heroBuildName').textContent = state.name; persist(); });
+  $('#damageTarget').addEventListener('change', event => { state.damageTarget = event.target.value; renderAll(); });
   const setLevel = value => { state.level = clamp(Number(value) || 1, 1, 70); renderAll(); };
   $('#level').addEventListener('change', event => setLevel(event.target.value));
   $('#levelRange').addEventListener('input', event => setLevel(event.target.value));
