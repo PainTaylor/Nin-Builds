@@ -2,4 +2,22 @@
 
 Planejador estático de builds para Nin Online, com atributos, escalas de dano e o sistema de talentos da versão 6.0.6.1.
 
-Abra `dist/index.html` diretamente ou sirva a pasta `dist` com qualquer servidor HTTP local.
+## Executar localmente
+
+Abra `dist/index.html` no navegador. A pasta `dist` já contém o HTML, o JavaScript, os estilos e os dados usados pela aplicação.
+
+Selecione uma vila e um clã. Em qualquer árvore, clique no talento que você quer alcançar e use **Liberar tudo**. O painel mostra os nós e o custo antes de aplicar. O atalho aprende os pré-requisitos e, ao selecionar um jutsu de clã, também inclui os jutsus anteriores. O nível, os pontos disponíveis e as escolhas exclusivas da build são respeitados.
+
+Execute `npm run check` para validar os arquivos e o catálogo. O projeto não tem dependências npm.
+
+A aba de clã carrega os 32 talentos do clã escolhido a partir do [catálogo do Nin Trade](https://nin-trade.pages.dev/#/talentos?c=clan). Os dados estão em `dist/clan-talents.js` e funcionam offline. O planejador usa nível máximo 70, portanto talentos de nível 85 e 90 aparecem bloqueados. Os pontos de clã do esquema antigo são devolvidos ao abrir uma build salva.
+
+Para atualizar a cópia do catálogo, execute `node tools/import-clan-talents.mjs "caminho/do/anexo.html"` com o HTML 6.0.6.1. Ele identifica os efeitos e condições e fornece os custos padrão omitidos no catálogo.
+
+## Publicar no GitHub Pages
+
+1. Envie este projeto para a branch `main` do repositório no GitHub. Inclua `.github/workflows/pages.yml` e a pasta `dist`.
+2. No repositório, abra **Settings → Pages** e escolha **GitHub Actions** como fonte.
+3. Execute **Publicar no GitHub Pages** pela aba **Actions**, caso o primeiro push tenha ocorrido antes da configuração. Os próximos pushes na `main` disparam a publicação automaticamente.
+
+O workflow executa as verificações e publica a pasta `dist`, incluindo em endereços de projeto como `usuario.github.io/repositorio/`. O endereço aparece no ambiente `github-pages`.

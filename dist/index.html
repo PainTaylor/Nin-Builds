@@ -11,6 +11,10 @@
     .main-nav a { color: inherit; text-decoration: none }
     .main-nav a:hover { background: #e5e2d8 }
     .damage-note { color: var(--muted); font-size: .8rem; line-height: 1.5; margin: 8px 0 14px }
+    .talent-unlock { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px }
+    .talent-unlock summary { cursor: pointer; font-size: .875rem; font-weight: 700 }
+    .talent-unlock ol { padding-left: 20px; font-size: .8125rem; line-height: 1.6 }
+    [data-single-talent]:not(.remove) { background: transparent; border: 1px solid var(--line) }
     .clan-archive { padding: 0 0 36px }
     .clan-archive summary { font-weight: 700; cursor: pointer }
     #talentos .path-tab { font-size: .875rem }
@@ -138,6 +142,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="data.js"></script>
+  <script src="clan-talents.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

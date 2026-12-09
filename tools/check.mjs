@@ -1,16 +1,130 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
+import assert from 'node:assert/strict';
 
-const required = ['dist/index.html', 'dist/styles.css', 'dist/app.js', 'dist/data.js', '.openai/hosting.json'];
+const required = ['dist/index.html', 'dist/styles.css', 'dist/app.js', 'dist/data.js', 'dist/clan-talents.js'];
 for (const file of required) {
   if (!fs.existsSync(file)) throw new Error(`Missing ${file}`);
   if (fs.statSync(file).size === 0) throw new Error(`Empty ${file}`);
 }
 const sandbox = { window: {} };
 vm.runInNewContext(fs.readFileSync('dist/data.js', 'utf8'), sandbox);
+vm.runInNewContext(fs.readFileSync('dist/clan-talents.js', 'utf8'), sandbox);
 const data = sandbox.window.NIN_DATA;
+const clanData = sandbox.window.NIN_CLAN_TALENTS;
 if (data.tree.paths.length !== 8) throw new Error('Expected 8 talent paths');
 if (data.tree.paths.reduce((sum, path) => sum + path.talents.length, 0) !== 511) throw new Error('Expected 511 talents');
 if (data.clans.catalogClans.length !== 15) throw new Error('Expected 15 clans');
-if (!fs.readFileSync('dist/index.html', 'utf8').includes('app.js')) throw new Error('app.js not linked');
+assert.match(fs.readFileSync('dist/index.html', 'utf8'), /clan-talents\.js[\s\S]*app\.js/);
+assert.equal(clanData.slots.length, 32);
+for (const name of Object.values(data.villages).flat()) {
+  const variants = clanData.variants[name];
+  assert.ok(clanData.slots.every(slot => variants[slot.id]?.name && variants[slot.id].level >= 15));
+  assert.equal(Object.values(variants).filter(card => card.gift).length, 5);
+}
 console.log('Static checks passed: 8 paths, 511 talents, 15 clans.');
+
+function openBuild(level, activePath = 5, savedOptions = {}) {
+  const elements = new Map();
+  const storage = new Map([['nin.build.forge.current', JSON.stringify({
+    level, village: 'Sand', clan: 'Toitsu', masteries: ['Fire'], learned: [], activePath, clanTreeVersion: 1,
+    ...savedOptions
+  })]]);
+  let handleClick;
+  const document = {
+    querySelector(selector) {
+      if (!elements.has(selector)) {
+        elements.set(selector, {
+          value: '', style: {}, classList: { toggle() {}, add() {}, remove() {} },
+          setAttribute() {}, addEventListener() {}, focus() {}
+        });
+      }
+      return elements.get(selector);
+    },
+    querySelectorAll() { return []; },
+    addEventListener(type, handle) { if (type === 'click') handleClick = handle; }
+  };
+  const context = {
+    window: { NIN_DATA: structuredClone(data), NIN_CLAN_TALENTS: structuredClone(clanData) },
+    document, location: { hash: '' }, structuredClone,
+    localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+    clearTimeout() {}, setTimeout() {}
+  };
+  vm.runInNewContext(fs.readFileSync('dist/app.js', 'utf8'), context);
+  const click = (selector, dataset) => handleClick({ target: {
+    closest: requested => requested === selector ? { dataset } : null
+  } });
+  return {
+    select: talent => click('[data-talent]', { talent }),
+    unlock: talent => click('[data-unlock-path]', { unlockPath: talent }),
+    village: village => click('[data-village]', { village }),
+    clan: clan => click('[data-clan]', { clan }),
+    kunai: () => elements.get('#kunaiValue').textContent,
+    detail: () => elements.get('#talentDetail').innerHTML,
+    mastery: () => elements.get('#jutsuGrid').innerHTML,
+    saved: () => JSON.parse(storage.get('nin.build.forge.current'))
+  };
+}
+
+const build = openBuild(70);
+assert.doesNotMatch(build.mastery(), /Liberar tudo/);
+build.select('clan.apex');
+assert.match(build.detail(), /Requer nível 90/);
+build.unlock('clan.apex');
+assert.deepEqual(build.saved().learned, []);
+build.select('clan.cap');
+assert.match(build.detail(), /Liberar tudo/);
+build.unlock('clan.cap');
+const saved = build.saved();
+const clanTalents = clanData.slots;
+const learned = new Set();
+let spent = 0;
+for (const id of saved.learned) {
+  const node = clanTalents.find(talent => talent.id === id);
+  assert.ok(node.isRoot || node.parents.some(parent => learned.has(parent)));
+  assert.ok(spent >= node.pathPointsNeeded);
+  learned.add(id);
+  spent += node.cost;
+}
+for (const id of ['clan.a3', 'clan.a6', 'clan.a9', 'clan.cap']) assert.ok(learned.has(id));
+assert.equal(saved.level, 70);
+assert.equal(saved.stats.int, 5);
+assert.ok(spent <= 207);
+
+const tooEarly = openBuild(14);
+tooEarly.select('clan.a3');
+assert.match(tooEarly.detail(), /nível 15/);
+tooEarly.unlock('clan.a3');
+assert.deepEqual(tooEarly.saved().learned, []);
+
+const switchClan = openBuild(70);
+switchClan.select('clan.root');
+assert.match(switchClan.detail(), /Fios de Chakra/);
+switchClan.unlock('clan.root');
+assert.equal(switchClan.kunai(), '23,69');
+switchClan.village('Leaf');
+switchClan.clan('Sasayaki');
+switchClan.select('clan.root');
+assert.match(switchClan.detail(), /Sombra Longa/);
+assert.equal(switchClan.kunai(), '23');
+assert.deepEqual(switchClan.saved().learned, []);
+const old = openBuild(70, 5, { clanTreeVersion: 0, learned: ['cb.t0', 'clan.root', 'clan.a3'] });
+assert.deepEqual(old.saved().learned, ['cb.t0']);
+console.log(`Clan checks passed: 15 variants, Toitsu through capstone (${spent} points), level bounds, switching and migration.`);
+
+const general = openBuild(70, 2);
+general.select('nj.t2');
+assert.match(general.detail(), /Liberar tudo/);
+general.unlock('nj.t2');
+assert.deepEqual(general.saved().learned, ['nj.t0', 'nj.t1', 'nj.t2']);
+
+const capstone = openBuild(70, 0);
+capstone.select('cb.cap');
+capstone.unlock('cb.cap');
+const combatIds = capstone.saved().learned;
+assert.equal(combatIds.at(-1), 'cb.cap');
+const combat = new Map(data.tree.paths[0].talents.map(node => [node.id, node]));
+assert.ok(combatIds.slice(0, -1).reduce((total, id) => total + combat.get(id).cost, 0) >= 60);
+const choices = combatIds.map(id => combat.get(id).choice).filter(Boolean);
+assert.equal(new Set(choices).size, choices.length);
+console.log('General unlock checks passed: Ninjutsu prerequisites and Combat capstone.');
