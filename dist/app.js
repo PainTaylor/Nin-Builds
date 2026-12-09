@@ -2,6 +2,7 @@
   'use strict';
   const DATA = window.NIN_DATA;
   const CLAN_TALENTS = window.NIN_CLAN_TALENTS;
+  const TALENT_ICONS = window.NIN_TALENT_ICONS;
   const PATHS = DATA.tree.paths.map(path => path.id === 'clan'
     ? { ...path, unlockLevel: CLAN_TALENTS.unlockLevel, talents: CLAN_TALENTS.slots }
     : path);
@@ -54,6 +55,13 @@
   const talentName = talent => PT.talentName?.[talent.name] || talent.name || 'Conexão';
   const talentText = talent => PT.talentText?.[talent.text] || talent.text || '';
   const pathName = path => PT.pathName?.[path.name] || ({ Combat: 'Combate', Genjutsu: 'Genjutsu', Ninjutsu: 'Ninjutsu', Sensory: 'Sensorial', Utility: 'Utilidade', Clan: 'Clã', Sage: 'Sábio', Support: 'Suporte' }[path.name] || path.name);
+  const iconPath = id => `assets/talents/${id}.png`;
+  const pathIcon = path => path.id === 'clan'
+    ? TALENT_ICONS.variants[state.clan]?.['clan.root'] ?? TALENT_ICONS.groups.clan
+    : TALENT_ICONS.groups[path.id];
+  const talentIcon = talent => (talent.pathId === 'clan'
+    ? TALENT_ICONS.variants[state.clan]?.[talent.id]
+    : TALENT_ICONS.nodes[talent.id]) ?? pathIcon(PATHS[talent.pathIndex]);
   const effectLabel = bonus => PT.effectLabel?.[bonus.label] || bonus.label || bonus.effect;
   const clanMeta = clan => DATA.clans.catalogClans.find(item => item.clan === clan);
   const learnedSet = () => new Set(state.learned);
@@ -320,7 +328,7 @@
       const learned = state.learned.filter(id => TALENTS.get(id)?.pathId === path.id).length;
       const locked = !pathUnlocked(path);
       const label = path.id === 'clan' && state.clan ? `Clã: ${state.clan}` : pathName(path);
-      return `<button class="path-tab ${index === state.activePath ? 'active' : ''} ${locked ? 'locked' : ''}" data-path="${index}" aria-pressed="${index === state.activePath}">${esc(label)}<span>${locked ? `Nv. ${path.unlockLevel}` : learned}</span></button>`;
+      return `<button class="path-tab ${index === state.activePath ? 'active' : ''} ${locked ? 'locked' : ''}" data-path="${index}" aria-pressed="${index === state.activePath}"><img class="path-icon" src="${iconPath(pathIcon(path))}" width="22" height="22" alt=""><b>${esc(label)}</b><span>${locked ? `Nv. ${path.unlockLevel}` : learned}</span></button>`;
     }).join('');
   }
 
@@ -490,11 +498,11 @@
     const count = path.talents.filter(slot => TALENTS.get(slot.id)?.name).length;
     $('#activePathMeta').textContent = `${count} talentos · abre no nível ${path.unlockLevel}`;
     if (!path.talents.length) { svg.innerHTML = ''; return; }
-    const radii = { Apex: 17, Capstone: 15, Grand: 13, Major: 11 };
+    const radii = { Apex: 22, Capstone: 20, Grand: 18, Major: 16 };
     const nodes = path.talents.map(slot => {
       const talent = TALENTS.get(slot.id);
       return { talent, x: talent.x * 2.4, y: talent.y * 1.6,
-        radius: talent.name ? radii[talent.size] || 9 : 3 };
+        radius: talent.name ? radii[talent.size] || 13 : 3 };
     });
     const xs = nodes.map(node => node.x); const ys = nodes.map(node => node.y);
     const minX = Math.min(...xs) - 90; const maxX = Math.max(...xs) + 90;
@@ -532,7 +540,9 @@
         }
       }
       const controls = talent.name ? ` role="button" tabindex="0" aria-label="${esc(name)}"` : '';
-      html += `<g class="talent-node ${status}" data-talent="${talent.id}"${controls}><title>${esc(name)}</title><circle cx="${x}" cy="${y}" r="${radius}"></circle>${label}</g>`;
+      const iconRadius = radius - 3;
+      const glyph = talent.name ? `<image class="talent-glyph" href="${iconPath(talentIcon(talent))}" x="${x - iconRadius}" y="${y - iconRadius}" width="${iconRadius * 2}" height="${iconRadius * 2}" aria-hidden="true"></image>` : '';
+      html += `<g class="talent-node ${status}" data-talent="${talent.id}"${controls}><title>${esc(name)}</title><circle cx="${x}" cy="${y}" r="${radius}"></circle>${glyph}${label}</g>`;
     });
     svg.innerHTML = html;
     resizeTree();
@@ -565,8 +575,10 @@
       return `<li><b>${esc(bonus.display || '')}</b> ${esc(effectLabel(bonus))}${condition ? ` · ${esc(condition)}` : ''}</li>`;
     }).join('');
     const parents = (talent.parents || []).map(id => talentName(TALENTS.get(id) || { name: id })).join(' ou ');
-    host.innerHTML = `<div class="detail-path">${esc(pathName(PATHS[talent.pathIndex]).toUpperCase())}</div>
-      <h2>${esc(talentName(talent))}</h2>
+    host.innerHTML = `<div class="talent-detail-heading">
+      ${talent.name ? `<img src="${iconPath(talentIcon(talent))}" width="42" height="42" alt="">` : ''}
+      <div><div class="detail-path">${esc(pathName(PATHS[talent.pathIndex]).toUpperCase())}</div><h2>${esc(talentName(talent))}</h2></div>
+      </div>
       <div class="detail-chips"><span class="detail-chip">${talent.cost} pts</span><span class="detail-chip">Nível ${talent.level}</span>${talent.pathPointsNeeded ? `<span class="detail-chip">${talent.pathPointsNeeded} na árvore</span>` : ''}</div>
       ${talentText(talent) ? `<p>${esc(talentText(talent))}</p>` : ''}
       ${talent.ability ? `<p><strong>${esc(talent.ability)}</strong> ${esc(talent.abilityText)}</p>` : ''}

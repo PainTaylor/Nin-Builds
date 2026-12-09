@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const required = ['dist/index.html', 'dist/styles.css', 'dist/app.js', 'dist/data.js', 'dist/clan-talents.js'];
+const required = ['dist/index.html', 'dist/styles.css', 'dist/app.js', 'dist/data.js', 'dist/clan-talents.js', 'dist/talent-icons.js'];
 for (const file of required) {
   if (!fs.existsSync(file)) throw new Error(`Missing ${file}`);
   if (fs.statSync(file).size === 0) throw new Error(`Empty ${file}`);
@@ -10,12 +10,18 @@ for (const file of required) {
 const sandbox = { window: {} };
 vm.runInNewContext(fs.readFileSync('dist/data.js', 'utf8'), sandbox);
 vm.runInNewContext(fs.readFileSync('dist/clan-talents.js', 'utf8'), sandbox);
+vm.runInNewContext(fs.readFileSync('dist/talent-icons.js', 'utf8'), sandbox);
 const data = sandbox.window.NIN_DATA;
 const clanData = sandbox.window.NIN_CLAN_TALENTS;
+const icons = sandbox.window.NIN_TALENT_ICONS;
 if (data.tree.paths.length !== 8) throw new Error('Expected 8 talent paths');
 if (data.tree.paths.reduce((sum, path) => sum + path.talents.length, 0) !== 511) throw new Error('Expected 511 talents');
 if (data.clans.catalogClans.length !== 15) throw new Error('Expected 15 clans');
 assert.match(fs.readFileSync('dist/index.html', 'utf8'), /clan-talents\.js[\s\S]*app\.js/);
+assert.match(fs.readFileSync('dist/index.html', 'utf8'), /talent-icons\.js[\s\S]*app\.js/);
+for (const id of new Set([...Object.values(icons.groups), ...Object.values(icons.nodes), ...Object.values(icons.variants).flatMap(Object.values)])) {
+  assert.ok(fs.readFileSync(`dist/assets/talents/${id}.png`).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+}
 assert.equal(clanData.slots.length, 32);
 for (const name of Object.values(data.villages).flat()) {
   const variants = clanData.variants[name];
@@ -45,7 +51,7 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     addEventListener(type, handle) { if (type === 'click') handleClick = handle; }
   };
   const context = {
-    window: { NIN_DATA: structuredClone(data), NIN_CLAN_TALENTS: structuredClone(clanData) },
+    window: { NIN_DATA: structuredClone(data), NIN_CLAN_TALENTS: structuredClone(clanData), NIN_TALENT_ICONS: icons },
     document, location: { hash: '' }, structuredClone,
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     clearTimeout() {}, setTimeout() {}
@@ -102,12 +108,14 @@ assert.deepEqual(tooEarly.saved().learned, []);
 const switchClan = openBuild(70);
 switchClan.select('clan.root');
 assert.match(switchClan.detail(), /Fios de Chakra/);
+assert.match(switchClan.detail(), /assets\/talents\/55\.png/);
 switchClan.unlock('clan.root');
 assert.equal(switchClan.kunai(), '23,69');
 switchClan.village('Leaf');
 switchClan.clan('Sasayaki');
 switchClan.select('clan.root');
 assert.match(switchClan.detail(), /Sombra Longa/);
+assert.match(switchClan.detail(), /assets\/talents\/30\.png/);
 assert.equal(switchClan.kunai(), '23');
 assert.deepEqual(switchClan.saved().learned, []);
 const old = openBuild(70, 5, { clanTreeVersion: 0, learned: ['cb.t0', 'clan.root', 'clan.a3'] });
@@ -171,3 +179,12 @@ assert.equal(conditional.text('#shurikenValue'), '49');
 const gated = openBuild(90, 5, { guildBuff: 10, masteries: ['Medical'], masteryBuffs: ['seal'], stats: { int: 60 } });
 assert.deepEqual(gated.saved().masteryBuffs, []);
 console.log('Level 90, guild and mastery buffs, base requirements and talent scaling passed.');
+
+const ukiyoIcons = openBuild(90, 5, { village: 'Leaf', clan: 'Ukiyo' });
+ukiyoIcons.select('clan.root');
+assert.match(ukiyoIcons.detail(), /assets\/talents\/57\.png/);
+assert.match(ukiyoIcons.html('#talentTree'), /class="talent-glyph" href="assets\/talents\/57\.png"/);
+const ninjutsuIcons = openBuild(90, 2);
+ninjutsuIcons.select('nj.t0');
+assert.match(ninjutsuIcons.detail(), /assets\/talents\/12\.png/);
+console.log('Local icon files, clan variants and general tree icons passed.');

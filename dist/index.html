@@ -24,6 +24,18 @@
     .mastery-buff-options small { display: block; font-size: .75rem; font-weight: 500; margin: 3px 0 0 }
     #talentTree .talent-node text { font-size: 12px }
     #talentTree .talent-node:focus-visible circle { stroke: var(--blue); stroke-width: 5px }
+    #talentTree .talent-node[role="button"] circle { fill: #fbfaf4; stroke: #9b9c8b; stroke-width: 2px }
+    #talentTree .talent-node.available circle { stroke: #718734; stroke-width: 3px }
+    #talentTree .talent-node.learned circle { stroke: var(--lime-dark); stroke-width: 4px }
+    #talentTree .talent-node.hit circle, #talentTree .talent-node:focus-visible circle { stroke: var(--blue); stroke-width: 4px }
+    #talentTree .talent-node.locked:not(.dim) { opacity: .72 }
+    .talent-glyph { pointer-events: none; image-rendering: pixelated }
+    #talentos .path-tab { justify-content: flex-start; align-items: center; gap: 8px }
+    #talentos .path-tab span { margin-inline-start: auto }
+    .path-icon, .talent-detail-heading img { flex: none; image-rendering: pixelated }
+    .talent-detail-heading { display: flex; gap: 12px; align-items: center }
+    .talent-detail-heading h2 { margin-top: 4px }
+    .talent-detail-heading img { padding: 4px; background: #f0efe3; border-radius: 9px; }
     #talentWorkspace .tree-panel, #treeScroll { min-height: 0 }
     #treeScroll { overflow: auto; overscroll-behavior: contain }
     #talentTree { min-width: 0; min-height: 0; margin-inline: auto }
@@ -181,6 +193,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="data.js"></script>
   <script src="clan-talents.js"></script>
+  <script src="talent-icons.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

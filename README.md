@@ -16,6 +16,8 @@ O orçamento de atributos é de 315 pontos no nível 70, 335 no nível 80 e 345 
 
 Para atualizar a cópia do catálogo, execute `node tools/import-clan-talents.mjs "caminho/do/anexo.html"` com o HTML 6.0.6.1. Ele identifica os efeitos e condições e fornece os custos padrão omitidos no catálogo.
 
+Os ícones de caminhos e talentos usam o mapeamento do [Nin Trade](https://nin-trade.pages.dev/#/talentos), com os PNGs distribuídos em `dist/assets/talents`. Execute `node tools/import-talent-icons.mjs` para atualizar o mapeamento e os arquivos.
+
 ## Publicar no GitHub Pages
 
 1. Envie este projeto para a branch `main` do repositório no GitHub. Inclua `.github/workflows/pages.yml` e a pasta `dist`.
