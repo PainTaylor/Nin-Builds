@@ -131,6 +131,14 @@ const choices = combatIds.map(id => combat.get(id).choice).filter(Boolean);
 assert.equal(new Set(choices).size, choices.length);
 console.log('General unlock checks passed: Ninjutsu prerequisites and Combat capstone.');
 
+const illusion = openBuild(10, 1);
+illusion.select('gj.t2');
+assert.match(illusion.detail(), /Haze Veil/);
+assert.match(illusion.detail(), /Disponível para simular/);
+illusion.select('gj.a1');
+illusion.unlock('gj.a1');
+assert.deepEqual(illusion.saved().learned, ['gj.t0', 'gj.t1', 'gj.t2', 'gj.a1']);
+
 for (const [level, points] of [[70, 315], [71, 317], [80, 335], [81, 336], [90, 345]]) {
   const build = openBuild(level);
   assert.equal(build.text('#attributeTotal'), points);

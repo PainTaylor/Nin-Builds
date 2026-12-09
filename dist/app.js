@@ -20,6 +20,7 @@
     Mist: ['Névoa', '霧', 'Kirigakure']
   };
   const TALENTS = new Map();
+  const TALENT_JUTSUS = new Map(DATA.clans.jutsuTalents.map(entry => [entry.id, entry.gift]));
   const CLAN_PATH_INDEX = PATHS.findIndex(path => path.id === 'clan');
   const ELEMENTS = new Set(['Fire', 'Wind', 'Lightning', 'Earth', 'Water']);
   const MAX_LEVEL = 90;
@@ -34,6 +35,7 @@
   const formatDamage = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
   PATHS.forEach((path, pathIndex) => path.talents.forEach(talent => {
     talent.pathIndex = pathIndex;
+    if (talent.wait === 'Jutsu') talent.gift = TALENT_JUTSUS.get(talent.id);
     TALENTS.set(talent.id, talent);
   }));
 
@@ -324,12 +326,20 @@
     return learned.find(id => id !== talent.id && TALENTS.get(id)?.choice === talent.choice) || '';
   }
 
+  function hasPendingJutsu(talent) {
+    return talent.wait === 'Jutsu' && Boolean(talent.gift?.name);
+  }
+
+  function blockedForRelease(talent) {
+    return talent.wait && talent.wait !== 'None' && !hasPendingJutsu(talent);
+  }
+
   function checkLearn(talent, learned = state.learned, budget = talentTotal()) {
     if (!state.village || !state.clan) return { ok: false, reason: 'Escolha vila e clã primeiro.' };
     const path = PATHS[talent.pathIndex];
     if (state.level < path.unlockLevel) return { ok: false, reason: `A árvore abre no nível ${path.unlockLevel}.` };
     if (!talent.name) return { ok: false, reason: 'Este nó apenas conecta talentos.' };
-    if (talent.wait && talent.wait !== 'None') return { ok: false, reason: 'Conteúdo marcado para uma atualização posterior.' };
+    if (blockedForRelease(talent)) return { ok: false, reason: 'Conteúdo marcado para uma atualização posterior.' };
     if (state.level < talent.level) return { ok: false, reason: `Requer nível ${talent.level}.` };
     if (!talent.isRoot && !(talent.parents || []).some(id => learned.includes(id))) return { ok: false, reason: 'Aprenda ao menos um talento anterior.' };
     const rival = choiceRival(talent, learned);
@@ -344,7 +354,7 @@
     const path = PATHS[target.pathIndex];
     if (!pathUnlocked(path)) return { reason: `A árvore abre no nível ${path.unlockLevel}.` };
     if (target.level > state.level) return { reason: `Requer nível ${target.level}.` };
-    if (target.wait && target.wait !== 'None') return checkLearn(target);
+    if (blockedForRelease(target)) return checkLearn(target);
     const rival = choiceRival(target, state.learned);
     if (rival) return { reason: `Escolha exclusiva com ${talentName(TALENTS.get(rival))}.` };
 
@@ -526,6 +536,7 @@
       ${talentText(talent) ? `<p>${esc(talentText(talent))}</p>` : ''}
       ${talent.ability ? `<p><strong>${esc(talent.ability)}</strong> ${esc(talent.abilityText)}</p>` : ''}
       ${talent.gift ? `<h3>JUTSU · RANK ${talent.gift.rank}</h3><p><strong>${esc(talent.gift.name)}</strong> · ${esc(talent.gift.kind)}</p>${talent.gift.text !== talentText(talent) ? `<p>${esc(talent.gift.text)}</p>` : ''}` : ''}
+      ${hasPendingJutsu(talent) ? '<p class="detail-reason">Disponível para simular. A liberação do jutsu no jogo não foi confirmada.</p>' : ''}
       <h3>PRÉ-REQUISITOS</h3><p>${talent.isRoot ? 'Talento inicial' : esc(parents || 'Conexão anterior')}${talent.choice ? `<br>Escolha exclusiva: ${esc(talent.choice)}` : ''}</p>
       ${bonuses ? `<h3>EFEITOS</h3><ul>${bonuses}</ul>` : ''}
       ${renderTalentUnlock(talent, isLearned)}
