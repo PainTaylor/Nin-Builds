@@ -10,7 +10,9 @@ Selecione uma vila e um clã. Em qualquer árvore, clique no talento que você q
 
 Execute `npm run check` para validar os arquivos e o catálogo. O projeto não tem dependências npm.
 
-A aba de clã carrega os 32 talentos do clã escolhido a partir do [catálogo do Nin Trade](https://nin-trade.pages.dev/#/talentos?c=clan). Os dados estão em `dist/clan-talents.js` e funcionam offline. O planejador usa nível máximo 70, portanto talentos de nível 85 e 90 aparecem bloqueados. Os pontos de clã do esquema antigo são devolvidos ao abrir uma build salva.
+A aba de clã carrega os 32 talentos do clã escolhido a partir do [catálogo do Nin Trade](https://nin-trade.pages.dev/#/talentos?c=clan). Os dados estão em `dist/clan-talents.js` e funcionam offline. Os pontos de clã do esquema antigo são devolvidos ao abrir uma build salva.
+
+O orçamento de atributos é de 315 pontos no nível 70, 335 no nível 80 e 345 no nível 90. O controle de guilda aplica até 10% sobre cada atributo base. Bônus de guilda e de técnicas são calculados separadamente sobre a base e arredondados para baixo. Os requisitos usam atributos base. As técnicas Cursed Seal, Chakra Scalpel e Pressure Point Needle e o bônus Med Corp usam os dados de referência do [NinForge](https://ninforge.xyz/).
 
 Para atualizar a cópia do catálogo, execute `node tools/import-clan-talents.mjs "caminho/do/anexo.html"` com o HTML 6.0.6.1. Ele identifica os efeitos e condições e fornece os custos padrão omitidos no catálogo.
 

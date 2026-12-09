@@ -60,6 +60,8 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     village: village => click('[data-village]', { village }),
     clan: clan => click('[data-clan]', { clan }),
     kunai: () => elements.get('#kunaiValue').textContent,
+    text: selector => elements.get(selector).textContent,
+    html: selector => elements.get(selector).innerHTML,
     detail: () => elements.get('#talentDetail').innerHTML,
     mastery: () => elements.get('#jutsuGrid').innerHTML,
     saved: () => JSON.parse(storage.get('nin.build.forge.current'))
@@ -128,3 +130,36 @@ assert.ok(combatIds.slice(0, -1).reduce((total, id) => total + combat.get(id).co
 const choices = combatIds.map(id => combat.get(id).choice).filter(Boolean);
 assert.equal(new Set(choices).size, choices.length);
 console.log('General unlock checks passed: Ninjutsu prerequisites and Combat capstone.');
+
+for (const [level, points] of [[70, 315], [71, 317], [80, 335], [81, 336], [90, 345]]) {
+  const build = openBuild(level);
+  assert.equal(build.text('#attributeTotal'), points);
+}
+const apex = openBuild(90);
+apex.select('clan.apex');
+apex.unlock('clan.apex');
+assert.ok(apex.saved().learned.includes('clan.apex'));
+
+const guildAndSeal = openBuild(90, 5, {
+  guildBuff: 10, masteries: ['Medical', 'Fire'], masteryBuffs: ['seal', 'medCorp', 'scalpel'],
+  stats: { str: 45, for: 100, int: 65, agi: 50, cha: 40 }
+});
+assert.equal(guildAndSeal.text('#attributeUsed'), 275);
+assert.equal(guildAndSeal.text('#attributeRemaining'), 70);
+assert.deepEqual(guildAndSeal.saved().masteryBuffs, ['seal', 'medCorp', 'scalpel']);
+assert.equal(guildAndSeal.saved().guildBuff, 10);
+assert.equal(guildAndSeal.text('#hpValue'), '1.290');
+assert.equal(guildAndSeal.text('#chakraValue'), '315');
+assert.equal(guildAndSeal.text('#autoValue'), '95');
+assert.equal(guildAndSeal.kunai(), '51');
+assert.match(guildAndSeal.html('#jutsuGrid'), /<strong>80<\/strong>/);
+
+const conditional = openBuild(90, 5, {
+  village: 'Leaf', clan: 'Sasayaki', guildBuff: 10, stats: { int: 50 }, learned: ['clan.root']
+});
+assert.match(conditional.html('#attributeList'), /57 total/);
+assert.equal(conditional.text('#shurikenValue'), '49');
+
+const gated = openBuild(90, 5, { guildBuff: 10, masteries: ['Medical'], masteryBuffs: ['seal'], stats: { int: 60 } });
+assert.deepEqual(gated.saved().masteryBuffs, []);
+console.log('Level 90, guild and mastery buffs, base requirements and talent scaling passed.');

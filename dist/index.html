@@ -15,6 +15,15 @@
     .talent-unlock summary { cursor: pointer; font-size: .875rem; font-weight: 700 }
     .talent-unlock ol { padding-left: 20px; font-size: .8125rem; line-height: 1.6 }
     [data-single-talent]:not(.remove) { background: transparent; border: 1px solid var(--line) }
+    .guild-buff { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line) }
+    .guild-buff label { display: flex; justify-content: space-between; align-items: center; font-weight: 750 }
+    .guild-buff input { width: 100%; accent-color: #879f43 }
+    .guild-buff small, .stat-value small { display: block; color: var(--muted); font-size: .75rem }
+    .mastery-buff-options { display: grid; gap: 6px }
+    .mastery-buff-options button { text-align: left; border-radius: 9px }
+    .mastery-buff-options small { display: block; font-size: .75rem; font-weight: 500; margin: 3px 0 0 }
+    #talentTree .talent-node text { font-size: 12px }
+    #talentTree .talent-node:focus-visible circle { stroke: var(--blue); stroke-width: 5px }
     .clan-archive { padding: 0 0 36px }
     .clan-archive summary { font-weight: 700; cursor: pointer }
     #talentos .path-tab { font-size: .875rem }
@@ -53,7 +62,7 @@
         <div class="hero-summary">
           <span>Build atual</span>
           <strong id="heroBuildName">Meu Ninja</strong>
-          <div><b id="heroVillage">Sem vila</b><i></i><b id="heroClan">Sem clã</b><i></i><b id="heroLevel">Nível 70</b></div>
+          <div><b id="heroVillage">Sem vila</b><i></i><b id="heroClan">Sem clã</b><i></i><b id="heroLevel">Nível 90</b></div>
         </div>
       </div>
 
@@ -72,13 +81,17 @@
           </div>
 
           <div class="level-row">
-            <div><label class="field-label" for="level">Nível</label><input id="level" class="number-input" type="number" min="1" max="70" value="70"></div>
-            <input id="levelRange" type="range" min="1" max="70" value="70" aria-label="Nível">
-            <b id="levelBadge">70</b>
+            <div><label class="field-label" for="level">Nível</label><input id="level" class="number-input" type="number" min="1" max="90" value="90"></div>
+            <input id="levelRange" type="range" min="1" max="90" value="90" aria-label="Nível">
+            <b id="levelBadge">90</b>
           </div>
 
           <label class="field-label">Maestrias <small>escolha até 2</small></label>
           <div class="mastery-grid" id="masteryOptions"></div>
+          <div id="masteryBuffs" hidden>
+            <p class="field-label">Técnicas e bônus de maestria</p>
+            <div class="mastery-buff-options" id="masteryBuffOptions"></div>
+          </div>
         </section>
 
         <section class="panel attributes-panel">
@@ -86,6 +99,11 @@
           <div class="attribute-list" id="attributeList"></div>
           <div class="budget-bar"><span id="budgetFill"></span></div>
           <div class="budget-copy"><span><b id="attributeUsed">0</b> alocados</span><span><b id="attributeTotal">0</b> pontos no nível</span></div>
+          <div class="guild-buff">
+            <label for="guildBuff">Buff de guilda <output id="guildBuffValue" for="guildBuff">0%</output></label>
+            <input type="range" id="guildBuff" min="0" max="10" step="1" value="0" aria-describedby="guildBuffNote">
+            <small id="guildBuffNote">Aplica sobre cada atributo base, arredondado para baixo.</small>
+          </div>
           <button class="reset-btn" id="resetAttributes">Redistribuir atributos</button>
         </section>
 
@@ -96,11 +114,11 @@
             <option value="neutral">Sem alvo específico</option>
             <option value="player">Ninja inimigo (PvP)</option>
           </select>
-          <p class="damage-note">Os valores incluem os bônus permanentes dos talentos. Efeitos que dependem de condições de combate aparecem no detalhe do talento.</p>
+          <p class="damage-note">As estimativas usam os atributos com bônus. Requisitos usam os atributos base. Efeitos condicionais aparecem no detalhe do talento.</p>
           <div class="combat-stats">
             <article><small>VIDA</small><strong id="hpValue">0</strong><span>210 + FORT × 8</span></article>
             <article><small>CHAKRA</small><strong id="chakraValue">0</strong><span>25 + CHK × 5</span></article>
-            <article><small>ATAQUE</small><strong id="autoValue">0</strong><span>desarmado</span></article>
+            <article><small>ATAQUE</small><strong id="autoValue">0</strong><span id="autoTechnique">desarmado</span></article>
           </div>
           <div class="tools-grid">
             <article><span>Kunai</span><strong id="kunaiValue">0</strong><small>21 + STR × 0,5</small></article>
@@ -127,7 +145,7 @@
         <aside class="path-sidebar"><div class="path-title">ÁRVORES LIBERADAS</div><div id="pathTabs"></div><button id="resetTalents" class="reset-btn">Redefinir talentos</button></aside>
         <section class="tree-panel">
           <div class="tree-toolbar"><div><strong id="activePathName">Combate</strong><span id="activePathMeta"></span></div><label>Buscar <input id="talentSearch" type="search" placeholder="Nome ou efeito"></label></div>
-          <div class="tree-scroll" id="treeScroll"><svg id="talentTree" role="img" aria-label="Árvore de talentos"></svg></div>
+          <div class="tree-scroll" id="treeScroll"><svg id="talentTree" role="group" aria-label="Árvore de talentos"></svg></div>
         </section>
         <aside class="talent-detail" id="talentDetail"></aside>
       </div>
