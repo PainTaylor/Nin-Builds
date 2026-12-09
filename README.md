@@ -14,6 +14,8 @@ A aba de clã carrega os 32 talentos do clã escolhido a partir do [catálogo do
 
 O orçamento de atributos é de 315 pontos no nível 70, 335 no nível 80 e 345 no nível 90. O controle de guilda aplica até 10% sobre cada atributo base. Bônus de guilda e de técnicas são calculados separadamente sobre a base e arredondados para baixo. Os requisitos usam atributos base. As técnicas Cursed Seal, Chakra Scalpel e Pressure Point Needle e o bônus Med Corp usam os dados de referência do [NinForge](https://ninforge.xyz/).
 
+Use **Condições de combate** para simular bônus dependentes do alvo, do horário, do último jutsu acertado e de outras condições. As estimativas somam bônus da categoria do golpe. Em **Crítico, arremesso, veneno e invocação**, os golpes sem base documentada usam o valor informado. Jutsus de clã mostram somente o bônus específico de Jutsu Oculto, pois suas bases de dano não estão catalogadas.
+
 Para atualizar a cópia do catálogo, execute `node tools/import-clan-talents.mjs "caminho/do/anexo.html"` com o HTML 6.0.6.1. Ele identifica os efeitos e condições e fornece os custos padrão omitidos no catálogo.
 
 Os ícones de caminhos e talentos usam o mapeamento do [Nin Trade](https://nin-trade.pages.dev/#/talentos), com os PNGs distribuídos em `dist/assets/talents`. Execute `node tools/import-talent-icons.mjs` para atualizar o mapeamento e os arquivos.

@@ -11,6 +11,15 @@
     .main-nav a { color: inherit; text-decoration: none }
     .main-nav a:hover { background: #e5e2d8 }
     .damage-note { color: var(--muted); font-size: .8rem; line-height: 1.5; margin: 8px 0 14px }
+    .combat-detail { border-top: 1px solid var(--line); padding: 12px 0; margin-top: 12px }
+    .combat-detail summary { cursor: pointer; font-weight: 750; font-size: .9rem }
+    .combat-flags { display: grid; gap: 8px; margin-top: 12px }
+    .combat-flags label { display: flex; align-items: flex-start; gap: 6px; font-size: .875rem; line-height: 1.4 }
+    .combat-flags input { accent-color: #718734; margin-top: 3px; }
+    .special-damage { display: grid; gap: 10px; margin-top: 10px }
+    .special-damage label, .special-damage output { display: block; font-size: .875rem }
+    .special-damage label { font-weight: 700 }
+    .special-damage input { margin-block: 4px }
     .talent-unlock { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px }
     .talent-unlock summary { cursor: pointer; font-size: .875rem; font-weight: 700 }
     .talent-unlock ol { padding-left: 20px; font-size: .8125rem; line-height: 1.6 }
@@ -136,8 +145,20 @@
           <select class="text-input" id="damageTarget">
             <option value="neutral">Sem alvo específico</option>
             <option value="player">Ninja inimigo (PvP)</option>
+            <option value="npc">NPC (PvE)</option>
           </select>
-          <p class="damage-note">As estimativas usam os atributos com bônus. Requisitos usam os atributos base. Efeitos condicionais aparecem no detalhe do talento.</p>
+          <p class="damage-note">As estimativas usam os atributos com bônus. Os efeitos situacionais entram quando ativados abaixo.</p>
+          <details class="combat-detail">
+            <summary>Condições de combate</summary>
+            <label class="field-label" for="combatTime">Horário do jogo</label>
+            <select id="combatTime" class="text-input">
+              <option value="">Qualquer horário</option><option value="day">Dia</option>
+              <option value="midday">Meio-dia (10h–14h)</option><option value="night">Noite</option>
+            </select>
+            <label class="field-label" for="previousMastery">Maestria do último jutsu acertado (até 6 s)</label>
+            <select id="previousMastery" class="text-input"></select>
+            <div class="combat-flags" id="damageFlags"></div>
+          </details>
           <div class="combat-stats">
             <article><small>VIDA</small><strong id="hpValue">0</strong><span>210 + FORT × 8</span></article>
             <article><small>CHAKRA</small><strong id="chakraValue">0</strong><span>25 + CHK × 5</span></article>
@@ -149,6 +170,17 @@
             <article><span>Senbon</span><strong id="senbonValue">0</strong><small>21 + CHK × 0,5</small></article>
           </div>
           <div class="selection-card" id="originSummary"></div>
+          <details class="combat-detail">
+            <summary>Crítico, arremesso, veneno e invocação</summary>
+            <div class="special-damage">
+              <div><b>Autoataque crítico</b><output id="criticalAutoValue"></output><small id="criticalScale"></small><output id="criticalChanceBonus"></output></div>
+              <p class="damage-note">Informe o dano do golpe sem os bônus de talentos para calcular as estimativas abaixo.</p>
+              <div><label for="baseDamage-weapon">Autoataque com arma</label><input class="text-input" type="number" id="baseDamage-weapon" min="0" step="any" placeholder="Dano base"><output id="specialDamage-weapon"></output></div>
+              <div><label for="baseDamage-charged">Arremesso carregado de arma</label><input class="text-input" type="number" id="baseDamage-charged" min="0" step="any" placeholder="Dano base"><output id="specialDamage-charged"></output></div>
+              <div><label for="baseDamage-poison">Tick de veneno</label><input class="text-input" type="number" id="baseDamage-poison" min="0" step="any" placeholder="Dano base por tick"><output id="specialDamage-poison"></output></div>
+              <div><label for="baseDamage-summon">Golpe de invocação</label><input class="text-input" type="number" id="baseDamage-summon" min="0" step="any" placeholder="Dano base"><output id="specialDamage-summon"></output></div>
+            </div>
+          </details>
         </section>
       </div>
 

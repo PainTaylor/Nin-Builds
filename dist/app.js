@@ -25,6 +25,29 @@
   const CLAN_PATH_INDEX = PATHS.findIndex(path => path.id === 'clan');
   const ELEMENTS = new Set(['Fire', 'Wind', 'Lightning', 'Earth', 'Water']);
   const MAX_LEVEL = 90;
+  const DAMAGE_FLAGS = {
+    alone: 'Sem equipe e sem aliado a até 10 tiles',
+    guildless: 'Sem guilda',
+    duel: 'Em duelo ou evento',
+    lowHealth: 'Minha vida abaixo de 30%',
+    belowHalf: 'Alvo abaixo de 50% de vida',
+    below30: 'Alvo abaixo de 30% de vida',
+    controlled: 'Alvo atordoado ou imobilizado',
+    slowed: 'Alvo desacelerado',
+    bleeding: 'Alvo sangrando ou envenenado',
+    ownPoison: 'Alvo com meu veneno',
+    illusion: 'Alvo sob minha ilusão',
+    hiddenTarget: 'Alvo oculto ou saiu da ocultação há até 3 s',
+    firstHit: 'Primeiro golpe ao sair da ocultação',
+    summon: 'Minha invocação está ativa',
+    boneBlade: 'Lâmina óssea empunhada',
+    fixedGaze: 'Alvo sob Fixed Gaze',
+    seenCast: 'Vi o alvo conjurar há até 10 s',
+    wakingEye: 'Waking Eye ativo',
+    hiddenHit: 'Meu jutsu de clã acertou o alvo há até 5 s',
+    rain: 'Sobre a água ou na chuva'
+  };
+  const DAMAGE_BASES = ['weapon', 'charged', 'poison', 'summon'];
   const STAT_EFFECTS = { str: 'Strength', for: 'Fortitude', int: 'Intellect', agi: 'Agility', cha: 'Chakra' };
   // Referência de técnicas e escalas: NinForge.
   const MASTERY_BUFFS = {
@@ -42,7 +65,8 @@
 
   const initialState = {
     name: 'Meu Ninja', level: MAX_LEVEL, village: '', clan: '', masteries: [], guildBuff: 0, masteryBuffs: [],
-    stats: { str: 5, for: 5, int: 5, agi: 5, cha: 5 }, learned: [], activePath: 0, selectedTalent: '', damageTarget: 'neutral', clanTreeVersion: 1
+    stats: { str: 5, for: 5, int: 5, agi: 5, cha: 5 }, learned: [], activePath: 0, selectedTalent: '',
+    damageTarget: 'neutral', damageFlags: [], combatTime: '', lastMastery: '', damageBases: {}, clanTreeVersion: 1
   };
   let state = loadInitial();
   let catalogVillage = state.village || 'Leaf';
@@ -96,7 +120,15 @@
     next.learned = Array.isArray(value.learned) ? [...new Set(value.learned.filter(id => TALENTS.has(id)))] : [];
     next.activePath = clamp(Number(value.activePath) || 0, 0, PATHS.length - 1);
     next.selectedTalent = TALENTS.has(value.selectedTalent) ? value.selectedTalent : '';
-    next.damageTarget = value.damageTarget === 'player' ? 'player' : 'neutral';
+    next.damageTarget = ['player', 'npc'].includes(value.damageTarget) ? value.damageTarget : 'neutral';
+    next.damageFlags = Array.isArray(value.damageFlags)
+      ? [...new Set(value.damageFlags.filter(flag => Object.hasOwn(DAMAGE_FLAGS, flag)))] : [];
+    next.combatTime = ['midday', 'day', 'night'].includes(value.combatTime) ? value.combatTime : '';
+    next.lastMastery = next.masteries.includes(value.lastMastery) ? value.lastMastery : '';
+    for (const key of DAMAGE_BASES) {
+      const base = Number(value.damageBases?.[key]);
+      if (Number.isFinite(base) && base > 0) next.damageBases[key] = base;
+    }
     // Os mesmos IDs de posição tinham significado e requisitos diferentes no esquema antigo.
     if (!next.clan || value.clanTreeVersion !== next.clanTreeVersion) {
       next.learned = next.learned.filter(id => TALENTS.get(id).pathId !== 'clan');
@@ -136,12 +168,14 @@
   function renderAll() {
     loadClanTree();
     state.masteryBuffs = state.masteryBuffs.filter(id => masteryBuffAvailable(id));
+    if (!state.masteries.includes(state.lastMastery)) state.lastMastery = '';
     const bonuses = activeBonuses();
     const stats = effectiveStats(bonuses);
     renderIdentity();
     renderAttributes(stats);
     renderCombat(bonuses, stats);
     renderJutsus(bonuses, stats);
+    renderDamageScenario();
     renderTalentHeader();
     renderPathTabs();
     renderTalentTree();
@@ -219,13 +253,40 @@
       </div>`).join('');
   }
 
+  function combatConditions() {
+    const active = new Set(state.damageFlags);
+    const conditions = new Set(['None']);
+    const addWhen = (test, condition) => { if (test) conditions.add(condition); };
+    addWhen(active.has('alone'), 'Teamless');
+    addWhen(active.has('alone') && !active.has('duel'), 'Alone');
+    addWhen(active.has('guildless') && !state.guildBuff, 'Guildless');
+    addWhen(conditions.has('Guildless') && !active.has('duel'), 'Unaffiliated');
+    addWhen(state.combatTime === 'day' || state.combatTime === 'midday', 'Day');
+    addWhen(state.combatTime === 'midday', 'Midday');
+    addWhen(state.combatTime === 'night', 'Night');
+    addWhen(active.has('below30'), 'TargetBelow30');
+    addWhen(active.has('belowHalf') || active.has('below30'), 'TargetBelowHalf');
+    addWhen(active.has('controlled'), 'TargetControlled');
+    addWhen(active.has('controlled') || active.has('slowed'), 'TargetSlowed');
+    addWhen(active.has('bleeding') || active.has('ownPoison'), 'TargetBleeding');
+    const direct = {
+      lowHealth: 'LowHealth', summon: 'SummonOut', boneBlade: 'BoneBladeDrawn',
+      fixedGaze: 'TargetFixedGaze', seenCast: 'TargetSeenCasting', wakingEye: 'WakingEye',
+      hiddenHit: 'TargetHitByHiddenJutsu', rain: 'OnWaterOrInRain'
+    };
+    for (const [flag, condition] of Object.entries(direct)) addWhen(active.has(flag), condition);
+    return conditions;
+  }
+
   function activeBonuses() {
+    const conditions = combatConditions();
     const totals = new Map();
     for (const id of state.learned) {
       const talent = TALENTS.get(id);
       if (!talent || !pathUnlocked(PATHS[talent.pathIndex]) || state.level < talent.level) continue;
       for (const bonus of talent.bonuses || []) {
-        if (bonus.unit !== 'Percent' || (bonus.condition && bonus.condition !== 'None') || bonus.conditionText) continue;
+        if (bonus.unit !== 'Percent' || !conditions.has(bonus.condition || 'None') ||
+          ((!bonus.condition || bonus.condition === 'None') && bonus.conditionText)) continue;
         totals.set(bonus.effect, (totals.get(bonus.effect) || 0) + bonus.value);
       }
     }
@@ -233,8 +294,19 @@
   }
 
   function applyBonuses(base, bonuses, effects, damage = false) {
-    const targetBonus = damage && state.damageTarget === 'player' ? bonuses.get('PlayerDamage') || 0 : 0;
-    const total = effects.reduce((sum, effect) => sum + (bonuses.get(effect) || 0), targetBonus);
+    const selectedEffects = [...effects];
+    if (damage) {
+      const hasFlag = flag => state.damageFlags.includes(flag);
+      if (state.damageTarget === 'player') {
+        selectedEffects.push('PlayerDamage');
+        if (hasFlag('illusion')) selectedEffects.push('IllusionTargetDamage');
+        if (hasFlag('hiddenTarget')) selectedEffects.push('HiddenTargetDamage');
+      }
+      if (state.damageTarget === 'npc') selectedEffects.push('DamageToNpcs');
+      if (hasFlag('firstHit')) selectedEffects.push('DamageOutOfHiding');
+      if (hasFlag('ownPoison')) selectedEffects.push('PoisonedTargetDamage');
+    }
+    const total = selectedEffects.reduce((sum, effect) => sum + (bonuses.get(effect) || 0), 0);
     return { amount: base * (1 + total / 10000), percent: total / 100 };
   }
 
@@ -244,7 +316,45 @@
     if (mastery === 'Taijutsu') effects.push('TaijutsuDamage');
     if (mastery === 'Weapon Master') effects.push('WeaponDamage');
     if (mastery === 'Medical' && stat === 'int') effects.push('MedicalJutsuDamage');
+    if (state.masteries.includes(state.lastMastery) && state.lastMastery !== mastery) effects.push('MasterySwitchDamage');
     return effects;
+  }
+
+  function renderDamageScenario() {
+    $('#damageFlags').innerHTML = Object.entries(DAMAGE_FLAGS).map(([id, label]) =>
+      `<label><input type="checkbox" data-damage-flag="${id}" ${state.damageFlags.includes(id) ? 'checked' : ''} ${id === 'guildless' && state.guildBuff ? 'disabled' : ''}> ${label}</label>`).join('');
+    $('#combatTime').value = state.combatTime;
+    $('#previousMastery').innerHTML = '<option value="">Nenhum recente</option>' + state.masteries.map(mastery =>
+      `<option value="${esc(mastery)}">${esc(mastery)}</option>`).join('');
+    $('#previousMastery').value = state.lastMastery;
+    for (const id of DAMAGE_BASES) {
+      const input = $(`#baseDamage-${id}`);
+      if (document.activeElement !== input) input.value = state.damageBases[id] || '';
+    }
+  }
+
+  function renderSpecialDamage(bonuses, auto, meleeEffects) {
+    const criticalScale = 1.25 + (bonuses.get('MeleeCriticalDamage') || 0) / 10000;
+    const criticalAuto = applyBonuses(auto * criticalScale, bonuses, meleeEffects, true).amount;
+    $('#criticalAutoValue').textContent = formatDamage.format(criticalAuto);
+    $('#criticalScale').textContent = `${formatDamage.format(criticalScale)}× o golpe normal`;
+    const chance = ((bonuses.get('MeleeCriticalChance') || 0) + (bonuses.get('CriticalChance') || 0)) / 100;
+    $('#criticalChanceBonus').textContent = chance ? `${formatDamage.format(chance)} pontos percentuais de chance crítica extra` : '';
+
+    const cases = {
+      weapon: [['MeleeDamage', 'WeaponDamage', 'AllDamage'], true],
+      charged: [['WeaponDamage', 'ChargedThrowDamage'], true],
+      poison: [['PoisonTickDamage', 'PoisonedTargetDamage'], false],
+      summon: [['SummonDamage'], false]
+    };
+    for (const [id, [effects, directHit]] of Object.entries(cases)) {
+      const base = state.damageBases[id];
+      const { amount, percent } = applyBonuses(base || 0, bonuses, effects, directHit);
+      const critical = id === 'weapon' && base ? ` · crítico: ${formatDamage.format(amount * criticalScale)}` : '';
+      $(`#specialDamage-${id}`).textContent = base
+        ? `${formatDamage.format(amount)} de dano · ${formatDamage.format(percent)}% de bônus${critical}`
+        : `${formatDamage.format(percent)}% de bônus · informe o dano base`;
+    }
   }
 
   function renderCombat(bonuses, stats) {
@@ -263,16 +373,19 @@
     $('#autoTechnique').textContent = technique?.name || 'desarmado';
     show('#hpValue', hp, ['MaxHealth']);
     show('#chakraValue', chakra, ['MaxChakra']);
-    show('#autoValue', auto, ['MeleeDamage', 'TaijutsuDamage', 'AllDamage'], true);
-    const thrownEffects = ['WeaponDamage', 'NinjaToolDamage', 'AllDamage'];
+    const meleeEffects = ['MeleeDamage', 'AllDamage'];
+    if (technique?.name !== 'Chakra Scalpel') meleeEffects.push('TaijutsuDamage');
+    show('#autoValue', auto, meleeEffects, true);
+    const thrownEffects = ['WeaponDamage', 'NinjaToolDamage'];
     show('#kunaiValue', tool(f.kunaiBase, f.kunaiStat, f.kunaiScale), thrownEffects, true);
     show('#shurikenValue', tool(f.shurikenBase, f.shurikenStat, f.shurikenScale), thrownEffects, true);
     show('#senbonValue', tool(f.senbonBase, f.senbonStat, f.senbonScale), thrownEffects, true);
     const origin = state.village ? `<strong>${VILLAGE_META[state.village][0]}</strong>${state.clan ? ` · ${esc(state.clan)}` : ' · escolha um clã'}` : '<strong>Origem pendente</strong> · escolha uma vila';
     const mastery = state.masteries.length ? state.masteries.join(' + ') : 'Escolha suas maestrias';
-    const hidden = applyBonuses(0, bonuses, ['HiddenJutsuDamage', 'JutsuDamage', 'AllDamage'], true).percent;
+    const hidden = bonuses.get('HiddenJutsuDamage') / 100 || 0;
     const clanDamage = state.clan && hidden ? `<br>Jutsus ocultos: ${hidden > 0 ? '+' : ''}${formatDamage.format(hidden)}% de dano` : '';
     $('#originSummary').innerHTML = `${origin}<br>${esc(mastery)}${clanDamage}`;
+    renderSpecialDamage(bonuses, auto, meleeEffects);
   }
 
   function renderJutsus(bonuses, stats) {
@@ -293,11 +406,14 @@
         ? applyBonuses(base, bonuses, healsOverTime ? ['HealingDone', 'HealOverTime'] : ['HealingDone'])
         : base && !utility ? applyBonuses(base, bonuses, jutsuDamageEffects(mastery, stat), true) : { amount: base, percent: 0 };
       const talentBonus = result.percent ? ` · ${result.percent > 0 ? '+' : ''}${formatDamage.format(result.percent)}% dos talentos` : '';
+      const criticalBonus = ((bonuses.get('CriticalChance') || 0) +
+        (mastery === 'Lightning' ? bonuses.get('LightningCriticalChance') || 0 : 0)) / 100;
+      const criticalNote = base && !utility && criticalBonus ? ` · +${formatDamage.format(criticalBonus)} p.p. chance crítica` : '';
       const metric = utility ? (jutsu.name === 'Chakra Transfer' ? 'CHAKRA' : 'CURA') : 'DANO';
       cards.push(`<article class="jutsu-card ${unlocked ? '' : 'locked'}">
         <div><span class="mastery">${esc(mastery.toUpperCase())}</span><h3>${esc(jutsu.name)}</h3><div class="requirements">Nv. ${jutsu.levelReq} · ${ATTRS[stat]?.[1] || stat.toUpperCase()} ${jutsu.statReq?.value || 0}</div></div>
         <div class="jutsu-damage"><strong>${formatDamage.format(result.amount)}</strong><small>${unlocked ? metric : 'BLOQUEADO'}</small></div>
-        <div class="jutsu-formula">${jutsu.baseDamage} base + ${ATTRS[stat]?.[1] || stat.toUpperCase()} × ${String(jutsu.scaling).replace('.', ',')}${talentBonus}</div>
+        <div class="jutsu-formula">${jutsu.baseDamage} base + ${ATTRS[stat]?.[1] || stat.toUpperCase()} × ${String(jutsu.scaling).replace('.', ',')}${talentBonus}${criticalNote}</div>
       </article>`);
     }));
     host.innerHTML = cards.join('');
@@ -683,6 +799,26 @@
     persist();
   });
   $('#damageTarget').addEventListener('change', event => { state.damageTarget = event.target.value; renderAll(); });
+  $('#combatTime').addEventListener('change', event => { state.combatTime = event.target.value; renderAll(); });
+  $('#previousMastery').addEventListener('change', event => { state.lastMastery = event.target.value; renderAll(); });
+  $('#damageFlags').addEventListener('change', ({ target }) => {
+    const flag = target.dataset.damageFlag;
+    if (!Object.hasOwn(DAMAGE_FLAGS, flag)) return;
+    const flags = new Set(state.damageFlags);
+    if (target.checked) flags.add(flag);
+    else flags.delete(flag);
+    state.damageFlags = [...flags];
+    renderAll();
+    $(`[data-damage-flag="${flag}"]`)?.focus({ preventScroll: true });
+  });
+  for (const id of DAMAGE_BASES) {
+    $(`#baseDamage-${id}`).addEventListener('input', ({ target }) => {
+      const base = Number(target.value);
+      if (Number.isFinite(base) && base > 0) state.damageBases[id] = base;
+      else delete state.damageBases[id];
+      renderAll();
+    });
+  }
   const setLevel = value => { state.level = clamp(Math.trunc(Number(value) || 1), 1, MAX_LEVEL); renderAll(); };
   $('#guildBuff').addEventListener('input', event => {
     state.guildBuff = clamp(Math.trunc(Number(event.target.value) || 0), 0, 10);

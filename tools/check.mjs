@@ -188,3 +188,40 @@ const ninjutsuIcons = openBuild(90, 2);
 ninjutsuIcons.select('nj.t0');
 assert.match(ninjutsuIcons.detail(), /assets\/talents\/12\.png/);
 console.log('Local icon files, clan variants and general tree icons passed.');
+
+const weaponScenario = openBuild(90, 0, {
+  learned: ['cb.f1', 'cb.f3', 'cb.f8', 'nj.c4', 'nj.c9', 'sg.s4'],
+  damageBases: { weapon: 100, charged: 100, poison: 10, summon: 100 }
+});
+assert.equal(weaponScenario.text('#autoValue'), '35');
+assert.equal(weaponScenario.text('#criticalAutoValue'), '45,5');
+assert.match(weaponScenario.text('#criticalChanceBonus'), /2 pontos/);
+assert.match(weaponScenario.text('#specialDamage-weapon'), /^101 de dano.*crítico: 131,3/);
+assert.match(weaponScenario.text('#specialDamage-charged'), /^105 de dano/);
+assert.match(weaponScenario.text('#specialDamage-poison'), /^12 de dano/);
+assert.match(weaponScenario.text('#specialDamage-summon'), /^105 de dano/);
+
+const scenarioStats = { str: 65, int: 70 };
+const ritual = { village: 'Mist', clan: 'Murasame', masteries: ['Fire', 'Wind'], stats: scenarioStats };
+const combo = openBuild(90, 2, {
+  ...ritual, lastMastery: 'Wind', learned: ['nj.b9', 'nj.as1', 'clan.root']
+});
+assert.match(combo.html('#jutsuGrid'), /Triple Phoenix Fireball<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div>\s*<div[^>]*><strong>78,48<\/strong>/);
+assert.match(combo.html('#originSummary'), /Jutsus ocultos: \+3%/);
+assert.equal(combo.text('#autoValue'), '35');
+
+const solo = {
+  ...ritual, damageTarget: 'npc', damageFlags: ['alone', 'guildless'],
+  learned: ['sg.l1', 'sg.l6', 'sg.l7', 'nj.r70a']
+};
+const pve = openBuild(90, 6, solo);
+const duel = openBuild(90, 6, { ...solo, damageTarget: 'player', damageFlags: ['alone', 'guildless', 'duel'] });
+const lowTarget = openBuild(90, 6, { ...solo, damageFlags: [...solo.damageFlags, 'below30'] });
+assert.equal(pve.text('#autoValue'), '37,8');
+assert.equal(duel.text('#autoValue'), '36,05');
+assert.match(lowTarget.html('#jutsuGrid'), /<strong>82,08<\/strong>/);
+const dawnOrDay = openBuild(90, 5, {
+  village: 'Sand', clan: 'Tendo', combatTime: 'midday', learned: ['clan.b9']
+});
+assert.equal(dawnOrDay.text('#autoValue'), '36,05');
+console.log('Dano contextual e especializado: crítico, arma, arremesso, veneno, invocação, PvE, duelo e troca de maestria.');
