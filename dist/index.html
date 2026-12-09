@@ -24,6 +24,17 @@
     .mastery-buff-options small { display: block; font-size: .75rem; font-weight: 500; margin: 3px 0 0 }
     #talentTree .talent-node text { font-size: 12px }
     #talentTree .talent-node:focus-visible circle { stroke: var(--blue); stroke-width: 5px }
+    #talentWorkspace .tree-panel, #treeScroll { min-height: 0 }
+    #treeScroll { overflow: auto; overscroll-behavior: contain }
+    #talentTree { min-width: 0; min-height: 0; margin-inline: auto }
+    .tree-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 12px; border-top: 1px solid var(--line); background: var(--card); flex: none }
+    .tree-zoom { display: flex; align-items: center; gap: 6px }
+    .tree-zoom button { min-width: 35px; min-height: 34px; border: 1px solid var(--line); border-radius: 8px; background: white; cursor: pointer; font-weight: 750 }
+    .tree-zoom button:disabled { opacity: .45; cursor: default }
+    .tree-zoom output { min-width: 45px; text-align: center; font-variant-numeric: tabular-nums }
+    .tree-pan { min-width: min(155px, 100%); display: flex; flex: 1; align-items: center; gap: 8px; font-size: .8125rem; }
+    .tree-pan input { flex: 1; min-width: 0; accent-color: #879f43 }
+    .tree-pan input:disabled { opacity: .45 }
     .clan-archive { padding: 0 0 36px }
     .clan-archive summary { font-weight: 700; cursor: pointer }
     #talentos .path-tab { font-size: .875rem }
@@ -145,7 +156,16 @@
         <aside class="path-sidebar"><div class="path-title">ÁRVORES LIBERADAS</div><div id="pathTabs"></div><button id="resetTalents" class="reset-btn">Redefinir talentos</button></aside>
         <section class="tree-panel">
           <div class="tree-toolbar"><div><strong id="activePathName">Combate</strong><span id="activePathMeta"></span></div><label>Buscar <input id="talentSearch" type="search" placeholder="Nome ou efeito"></label></div>
-          <div class="tree-scroll" id="treeScroll"><svg id="talentTree" role="group" aria-label="Árvore de talentos"></svg></div>
+          <div class="tree-scroll" id="treeScroll" tabindex="0" aria-label="Área da árvore de talentos"><svg id="talentTree" role="group" aria-label="Árvore de talentos"></svg></div>
+          <div class="tree-controls">
+            <div class="tree-zoom" role="group" aria-label="Zoom da árvore">
+              <button type="button" id="treeZoomOut" aria-label="Diminuir zoom">−</button>
+              <output id="treeZoomValue">100%</output>
+              <button type="button" id="treeZoomIn" aria-label="Aumentar zoom">+</button>
+              <button type="button" id="treeFit">Ver tudo</button>
+            </div>
+            <label class="tree-pan" for="treePan">Mover na horizontal <input type="range" id="treePan" min="0" max="0" step="1" value="0"></label>
+          </div>
         </section>
         <aside class="talent-detail" id="talentDetail"></aside>
       </div>

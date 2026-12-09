@@ -45,6 +45,9 @@
   };
   let state = loadInitial();
   let catalogVillage = state.village || 'Leaf';
+  let treeZoom = 1;
+  let treeWidth = 0;
+  let treeHeight = 0;
   const $ = selector => document.querySelector(selector);
   const $$ = selector => [...document.querySelectorAll(selector)];
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -449,6 +452,37 @@
     return lines.slice(0, 2);
   }
 
+  function syncTreePan() {
+    const host = $('#treeScroll');
+    const pan = $('#treePan');
+    const max = Math.max(0, (host.scrollWidth - host.clientWidth) || 0);
+    pan.max = max;
+    pan.value = Math.min(max, Math.round(host.scrollLeft || 0));
+    pan.disabled = max === 0;
+  }
+
+  function resizeTree() {
+    const svg = $('#talentTree');
+    svg.setAttribute('width', Math.max(1, Math.round(treeWidth * treeZoom)));
+    svg.setAttribute('height', Math.max(1, Math.round(treeHeight * treeZoom)));
+    $('#treeZoomValue').textContent = `${Math.round(treeZoom * 100)}%`;
+    $('#treeZoomOut').disabled = treeZoom <= .08;
+    $('#treeZoomIn').disabled = treeZoom >= 2;
+    syncTreePan();
+  }
+
+  function setTreeZoom(next, fit = false) {
+    const host = $('#treeScroll');
+    const x = host.scrollLeft + host.clientWidth / 2;
+    const y = host.scrollTop + host.clientHeight / 2;
+    const before = treeZoom;
+    treeZoom = clamp(next, .08, 2);
+    resizeTree();
+    host.scrollLeft = fit ? 0 : x * treeZoom / before - host.clientWidth / 2;
+    host.scrollTop = fit ? 0 : y * treeZoom / before - host.clientHeight / 2;
+    syncTreePan();
+  }
+
   function renderTalentTree() {
     const path = PATHS[state.activePath];
     const svg = $('#talentTree');
@@ -465,9 +499,9 @@
     const xs = nodes.map(node => node.x); const ys = nodes.map(node => node.y);
     const minX = Math.min(...xs) - 90; const maxX = Math.max(...xs) + 90;
     const minY = Math.min(...ys) - 95; const maxY = Math.max(...ys) + 95;
-    svg.setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
-    svg.setAttribute('width', Math.max(850, maxX - minX));
-    svg.setAttribute('height', Math.max(600, maxY - minY));
+    treeWidth = maxX - minX;
+    treeHeight = maxY - minY;
+    svg.setAttribute('viewBox', `${minX} ${minY} ${treeWidth} ${treeHeight}`);
     const byId = new Map(nodes.map(node => [node.talent.id, node]));
     const learned = learnedSet();
     let html = '';
@@ -501,6 +535,7 @@
       html += `<g class="talent-node ${status}" data-talent="${talent.id}"${controls}><title>${esc(name)}</title><circle cx="${x}" cy="${y}" r="${radius}"></circle>${label}</g>`;
     });
     svg.innerHTML = html;
+    resizeTree();
     applyTalentSearch();
   }
 
@@ -651,9 +686,19 @@
   $('#shareBuild').addEventListener('click', async () => { const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(state)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); const url = `${location.href.split('#')[0]}#b=${encoded}`; try { await navigator.clipboard.writeText(url); toast('Link da build copiado.'); } catch (_) { prompt('Copie o link da build:', url); } });
 
   let drag = null;
+  $('#treeScroll').addEventListener('scroll', syncTreePan);
+  $('#treePan').addEventListener('input', event => { $('#treeScroll').scrollLeft = Number(event.target.value); });
+  $('#treeZoomOut').addEventListener('click', () => setTreeZoom(treeZoom / 1.25));
+  $('#treeZoomIn').addEventListener('click', () => setTreeZoom(treeZoom * 1.25));
+  $('#treeFit').addEventListener('click', () => {
+    const host = $('#treeScroll');
+    setTreeZoom(Math.min(1, (host.clientWidth - 4) / treeWidth, (host.clientHeight - 4) / treeHeight), true);
+  });
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncTreePan).observe($('#treeScroll'));
   $('#treeScroll').addEventListener('pointerdown', event => { if (event.target.closest('.talent-node')) return; const host = $('#treeScroll'); drag = { x: event.clientX, y: event.clientY, left: host.scrollLeft, top: host.scrollTop }; host.setPointerCapture(event.pointerId); });
   $('#treeScroll').addEventListener('pointermove', event => { if (!drag) return; const host = $('#treeScroll'); host.scrollLeft = drag.left - (event.clientX - drag.x); host.scrollTop = drag.top - (event.clientY - drag.y); });
   $('#treeScroll').addEventListener('pointerup', () => { drag = null; });
+  $('#treeScroll').addEventListener('pointercancel', () => { drag = null; });
 
   renderAll();
 })();
