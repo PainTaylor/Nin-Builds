@@ -28,6 +28,8 @@
     .guild-buff label { display: flex; justify-content: space-between; align-items: center; font-weight: 750 }
     .guild-buff input { width: 100%; accent-color: #879f43 }
     .guild-buff small, .stat-value small { display: block; color: var(--muted); font-size: .75rem }
+    .stat-value input { appearance: textfield; width: 100%; min-height: 34px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: white; color: inherit; text-align: center; font-weight: inherit; }
+    .stat-value input::-webkit-inner-spin-button, .stat-value input::-webkit-outer-spin-button { appearance: none; margin: 0; }
     .mastery-buff-options { display: grid; gap: 6px }
     .mastery-buff-options button { text-align: left; border-radius: 9px }
     .mastery-buff-options small { display: block; font-size: .75rem; font-weight: 500; margin: 3px 0 0 }
@@ -129,6 +131,7 @@
         <section class="panel attributes-panel">
           <div class="section-heading split"><div><span>02</span><p>ATRIBUTOS</p><h2>Distribua seus pontos</h2></div><div class="point-bank"><small>DISPONÍVEIS</small><strong id="attributeRemaining">0</strong></div></div>
           <div class="attribute-list" id="attributeList"></div>
+          <p class="damage-note">Digite o valor base no campo ou use os botões − e +.</p>
           <div class="budget-bar"><span id="budgetFill"></span></div>
           <div class="budget-copy"><span><b id="attributeUsed">0</b> alocados</span><span><b id="attributeTotal">0</b> pontos no nível</span></div>
           <div class="guild-buff">

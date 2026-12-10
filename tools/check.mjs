@@ -42,7 +42,7 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
       if (!elements.has(selector)) {
         elements.set(selector, {
           value: '', style: {}, classList: { toggle() {}, add() {}, remove() {} },
-          setAttribute() {}, addEventListener() {}, focus() {}
+          handlers: {}, setAttribute() {}, addEventListener(type, handle) { this.handlers[type] = handle; }, focus() {}
         });
       }
       return elements.get(selector);
@@ -65,6 +65,7 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     unlock: talent => click('[data-unlock-path]', { unlockPath: talent }),
     village: village => click('[data-village]', { village }),
     clan: clan => click('[data-clan]', { clan }),
+    typeStat: (statValue, value) => elements.get('#attributeList').handlers.focusout({ target: { dataset: { statValue }, value } }),
     kunai: () => elements.get('#kunaiValue').textContent,
     text: selector => elements.get(selector).textContent,
     html: selector => elements.get(selector).innerHTML,
@@ -173,7 +174,7 @@ assert.match(guildAndSeal.html('#jutsuGrid'), /<strong>80<\/strong>/);
 const conditional = openBuild(90, 5, {
   village: 'Leaf', clan: 'Sasayaki', guildBuff: 10, stats: { int: 50 }, learned: ['clan.root']
 });
-assert.match(conditional.html('#attributeList'), /57 total/);
+assert.equal(conditional.text('#stat-total-int'), '57 total');
 assert.equal(conditional.text('#shurikenValue'), '49');
 
 const gated = openBuild(90, 5, { guildBuff: 10, masteries: ['Medical'], masteryBuffs: ['seal'], stats: { int: 60 } });
@@ -225,3 +226,18 @@ const dawnOrDay = openBuild(90, 5, {
 });
 assert.equal(dawnOrDay.text('#autoValue'), '36,05');
 console.log('Dano contextual e especializado: crítico, arma, arremesso, veneno, invocação, PvE, duelo e troca de maestria.');
+
+const direct = openBuild(70, 0, { stats: { str: 100, int: 70 } });
+direct.typeStat('int', '200');
+assert.equal(direct.saved().stats.int, 200);
+assert.equal(direct.text('#attributeRemaining'), 25);
+direct.typeStat('int', '300');
+assert.equal(direct.saved().stats.int, 225);
+assert.equal(direct.saved().stats.str, 100);
+assert.equal(direct.text('#attributeRemaining'), 0);
+direct.typeStat('int', '');
+assert.equal(direct.saved().stats.int, 225);
+direct.typeStat('int', '2');
+assert.equal(direct.saved().stats.int, 5);
+assert.equal(direct.text('#attributeRemaining'), 220);
+console.log('Edição direta de atributos mantém o orçamento, mínimo e demais valores.');

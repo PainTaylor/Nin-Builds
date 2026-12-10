@@ -154,6 +154,16 @@
   }
   function attributeUsed() { return Object.values(state.stats).reduce((sum, value) => sum + value - 5, 0); }
 
+  function updateAttribute(key, raw) {
+    const current = state.stats[key];
+    const requested = raw === '' ? NaN : Number(raw);
+    const available = Math.max(0, attributeBudget() - attributeUsed());
+    const maximum = Math.min(350, current + available);
+    if (Number.isFinite(requested)) state.stats[key] = clamp(Math.trunc(requested), 5, maximum);
+    renderAll();
+    if (requested > maximum) toast('Valor ajustado aos pontos disponíveis.');
+  }
+
   function talentTotal() { return state.level >= 2 ? 3 * (state.level - 1) : 0; }
   function talentSpent(learned = state.learned) { return learned.reduce((sum, id) => sum + (TALENTS.get(id)?.cost || 0), 0); }
   function spentInPath(pathId, except = '', learned = state.learned) { return learned.reduce((sum, id) => { const talent = TALENTS.get(id); return sum + (id !== except && talent?.pathId === pathId ? talent.cost : 0); }, 0); }
@@ -244,13 +254,25 @@
     $('#attributeTotal').textContent = total;
     $('#budgetFill').style.width = `${Math.min(100, total ? used / total * 100 : 0)}%`;
     $('#budgetFill').style.background = remaining < 0 ? 'var(--red)' : '';
-    $('#attributeList').innerHTML = Object.entries(ATTRS).map(([key, [name, abbr, note]]) => `
-      <div class="attribute-row">
-        <div class="attribute-name"><strong>${name} <small>${abbr}</small></strong><small>${note}</small></div>
-        <button class="stat-btn" data-stat="${key}" data-delta="-1" ${state.stats[key] <= 5 ? 'disabled' : ''}>−</button>
-        <div class="stat-value">${state.stats[key]}${stats[key] !== state.stats[key] ? `<small title="Atributo com bônus">${stats[key]} total</small>` : ''}</div>
-        <button class="stat-btn" data-stat="${key}" data-delta="1" ${remaining <= 0 ? 'disabled' : ''}>+</button>
-      </div>`).join('');
+    const list = $('#attributeList');
+    if (!list.innerHTML) {
+      list.innerHTML = Object.entries(ATTRS).map(([key, [name, abbr, note]]) => `
+        <div class="attribute-row">
+          <label class="attribute-name" for="stat-${key}"><strong>${name} <small>${abbr}</small></strong><small>${note}</small></label>
+          <button type="button" id="stat-lower-${key}" class="stat-btn" data-stat="${key}" data-delta="-1" aria-label="Diminuir ${name}">−</button>
+          <div class="stat-value"><input type="number" id="stat-${key}" data-stat-value="${key}" min="5" step="1" inputmode="numeric"><small id="stat-total-${key}" title="Atributo com bônus"></small></div>
+          <button type="button" id="stat-raise-${key}" class="stat-btn" data-stat="${key}" data-delta="1" aria-label="Aumentar ${name}">+</button>
+        </div>`).join('');
+    }
+    for (const key of Object.keys(ATTRS)) {
+      const base = state.stats[key];
+      const field = $(`#stat-${key}`);
+      field.value = base;
+      field.max = Math.min(350, base + Math.max(0, remaining));
+      $(`#stat-total-${key}`).textContent = stats[key] === base ? '' : `${stats[key]} total`;
+      $(`#stat-lower-${key}`).disabled = base <= 5;
+      $(`#stat-raise-${key}`).disabled = base >= field.max;
+    }
   }
 
   function combatConditions() {
@@ -774,7 +796,7 @@
       return;
     }
     const stat = event.target.closest('[data-stat]');
-    if (stat) { const key = stat.dataset.stat; state.stats[key] = clamp(state.stats[key] + Number(stat.dataset.delta), 5, 350); renderAll(); return; }
+    if (stat) { const key = stat.dataset.stat; updateAttribute(key, state.stats[key] + Number(stat.dataset.delta)); return; }
     const path = event.target.closest('[data-path]');
     if (path) { state.activePath = Number(path.dataset.path); state.selectedTalent = ''; renderPathTabs(); renderTalentTree(); renderTalentDetail(); persist(); return; }
     const node = event.target.closest('[data-talent]');
@@ -790,6 +812,13 @@
   });
 
   $('#characterName').addEventListener('input', event => { state.name = event.target.value || 'Meu Ninja'; $('#heroBuildName').textContent = state.name; persist(); });
+  $('#attributeList').addEventListener('focusout', ({ target }) => {
+    const key = target.dataset.statValue;
+    if (Object.hasOwn(ATTRS, key) && target.value !== String(state.stats[key])) updateAttribute(key, target.value);
+  });
+  $('#attributeList').addEventListener('keydown', ({ target, key }) => {
+    if (key === 'Enter' && Object.hasOwn(ATTRS, target.dataset.statValue)) target.blur();
+  });
   $('#talentTree').addEventListener('keydown', event => {
     const node = event.target.closest('[data-talent][tabindex]');
     if (!node || !['Enter', ' '].includes(event.key)) return;
