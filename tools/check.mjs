@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const required = ['dist/index.html', 'dist/styles.css', 'dist/app.js', 'dist/data.js', 'dist/clan-talents.js', 'dist/talent-icons.js'];
+const required = ['dist/index.html', 'dist/styles.css', 'dist/app.js', 'dist/data.js', 'dist/clan-talents.js', 'dist/talent-icons.js', 'dist/weapons.js'];
 for (const file of required) {
   if (!fs.existsSync(file)) throw new Error(`Missing ${file}`);
   if (fs.statSync(file).size === 0) throw new Error(`Empty ${file}`);
@@ -11,14 +11,21 @@ const sandbox = { window: {} };
 vm.runInNewContext(fs.readFileSync('dist/data.js', 'utf8'), sandbox);
 vm.runInNewContext(fs.readFileSync('dist/clan-talents.js', 'utf8'), sandbox);
 vm.runInNewContext(fs.readFileSync('dist/talent-icons.js', 'utf8'), sandbox);
+vm.runInNewContext(fs.readFileSync('dist/weapons.js', 'utf8'), sandbox);
 const data = sandbox.window.NIN_DATA;
 const clanData = sandbox.window.NIN_CLAN_TALENTS;
 const icons = sandbox.window.NIN_TALENT_ICONS;
+const weapons = sandbox.window.NIN_WEAPONS;
 if (data.tree.paths.length !== 8) throw new Error('Expected 8 talent paths');
 if (data.tree.paths.reduce((sum, path) => sum + path.talents.length, 0) !== 511) throw new Error('Expected 511 talents');
 if (data.clans.catalogClans.length !== 15) throw new Error('Expected 15 clans');
 assert.match(fs.readFileSync('dist/index.html', 'utf8'), /clan-talents\.js[\s\S]*app\.js/);
 assert.match(fs.readFileSync('dist/index.html', 'utf8'), /talent-icons\.js[\s\S]*app\.js/);
+assert.match(fs.readFileSync('dist/index.html', 'utf8'), /weapons\.js[\s\S]*app\.js/);
+assert.equal(weapons.length, 68);
+assert.equal(new Set(weapons.map(weapon => weapon.name)).size, weapons.length);
+assert.equal(new Set(weapons.map(weapon => weapon.group)).size, 6);
+assert.ok(weapons.every(weapon => Number.isFinite(weapon.stats['Base Damage'])));
 for (const id of new Set([...Object.values(icons.groups), ...Object.values(icons.nodes), ...Object.values(icons.variants).flatMap(Object.values)])) {
   assert.ok(fs.readFileSync(`dist/assets/talents/${id}.png`).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
 }
@@ -41,7 +48,7 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     querySelector(selector) {
       if (!elements.has(selector)) {
         elements.set(selector, {
-          value: '', style: {}, classList: { toggle() {}, add() {}, remove() {} },
+          value: '', style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} },
           handlers: {}, setAttribute() {}, addEventListener(type, handle) { this.handlers[type] = handle; }, focus() {}
         });
       }
@@ -51,7 +58,7 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     addEventListener(type, handle) { if (type === 'click') handleClick = handle; }
   };
   const context = {
-    window: { NIN_DATA: structuredClone(data), NIN_CLAN_TALENTS: structuredClone(clanData), NIN_TALENT_ICONS: icons },
+    window: { NIN_DATA: structuredClone(data), NIN_CLAN_TALENTS: structuredClone(clanData), NIN_TALENT_ICONS: icons, NIN_WEAPONS: weapons },
     document, location: { hash: '' }, structuredClone,
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     clearTimeout() {}, setTimeout() {}
@@ -65,6 +72,9 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     unlock: talent => click('[data-unlock-path]', { unlockPath: talent }),
     village: village => click('[data-village]', { village }),
     clan: clan => click('[data-clan]', { clan }),
+    technique: masteryBuff => click('[data-mastery-buff]', { masteryBuff }),
+    change: (selector, value) => elements.get(selector).handlers.change({ target: { value } }),
+    editRing: (ring, slot, field, value) => elements.get('#ringSlots').handlers.input({ target: { dataset: { ring, slot, field }, value } }),
     typeStat: (statValue, value) => elements.get('#attributeList').handlers.focusout({ target: { dataset: { statValue }, value } }),
     kunai: () => elements.get('#kunaiValue').textContent,
     text: selector => elements.get(selector).textContent,
@@ -241,3 +251,46 @@ direct.typeStat('int', '2');
 assert.equal(direct.saved().stats.int, 5);
 assert.equal(direct.text('#attributeRemaining'), 220);
 console.log('Edição direta de atributos mantém o orçamento, mínimo e demais valores.');
+
+const gear = openBuild(90, 0, { stats: { str: 100, int: 70 }, guildBuff: 10, learned: ['cb.t0', 'cb.f1', 'cb.b1', 'nj.t2'] });
+gear.editRing(0, 0, 'stat', 'str');
+gear.editRing(0, 0, 'value', '5');
+gear.editRing(1, 0, 'stat', 'str');
+gear.editRing(1, 0, 'value', '4');
+gear.editRing(1, 1, 'stat', 'int');
+gear.editRing(1, 1, 'value', '3');
+assert.equal(gear.text('#stat-total-str'), '119 total');
+assert.equal(gear.text('#stat-total-int'), '80 total');
+assert.equal(gear.text('#shurikenValue'), '61,61');
+assert.equal(gear.text('#attributeUsed'), 160);
+gear.change('#weaponGroup', 'Sword');
+assert.match(gear.html('#weaponModel'), /Adamantine Claymore/);
+assert.doesNotMatch(gear.html('#weaponModel'), /Wooden Tonfa/);
+gear.change('#weaponModel', 'Adamantine Claymore');
+assert.equal(gear.text('#autoTechnique'), 'Adamantine Claymore');
+assert.equal(gear.text('#stat-total-str'), '121 total');
+assert.match(gear.html('#weaponDetails'), /STR 120 · pendente/);
+assert.equal(gear.text('#autoValue'), '107,1'); // (23 + 58 + 24) × 1,02 de Combate
+assert.equal(gear.text('#criticalAutoValue'), '133,88');
+assert.match(gear.mastery(), /Triple Phoenix Fireball<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div>\s*<div[^>]*><strong>78,54<\/strong>/);
+const reopened = openBuild(90, 0, gear.saved());
+assert.equal(reopened.text('#autoValue'), gear.text('#autoValue'));
+assert.deepEqual(reopened.saved().rings, gear.saved().rings);
+gear.change('#weaponGroup', 'Fan');
+assert.equal(gear.saved().weapon, '');
+gear.change('#weaponModel', 'Nitoryu Fan');
+assert.equal(gear.text('#autoValue'), '43,86'); // (24 + 21 + 4 − 6) × 1,02
+
+const tonfa = openBuild(90, 0, { weapon: 'Wooden Tonfa', stats: { str: 10, agi: 60 }, learned: ['cb.f1'] });
+assert.equal(tonfa.text('#autoValue'), '53,53');
+const staff = openBuild(90, 0, { weapon: 'Cursed Staff', stats: { int: 150, for: 100 }, guildBuff: 10 });
+assert.equal(staff.text('#stat-total-int'), '187 total');
+assert.equal(staff.text('#stat-total-for'), '95 total');
+assert.equal(staff.text('#hpValue'), '970');
+const mace = openBuild(90, 0, { weapon: 'Spiked Mace', stats: { str: 130 } });
+assert.match(mace.text('#criticalChanceBonus'), /10 pontos/);
+const incompatible = openBuild(90, 0, { weapon: 'Wooden Katana', masteries: ['Medical'], stats: { cha: 35 } });
+incompatible.technique('scalpel');
+assert.equal(incompatible.saved().weapon, '');
+assert.equal(incompatible.text('#autoTechnique'), 'Chakra Scalpel');
+console.log('Equipamentos: anéis, fórmulas por arma, talentos, requisitos base e builds salvas.');

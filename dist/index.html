@@ -20,6 +20,16 @@
     .special-damage label, .special-damage output { display: block; font-size: .875rem }
     .special-damage label { font-weight: 700 }
     .special-damage input { margin-block: 4px }
+    .gear-selects, .ring-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 10px; }
+    .gear-selects .text-input { margin-bottom: 0; }
+    .gear-data { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; font-size: .78rem; }
+    .gear-data span { background: #eeece2; border-radius: 6px; padding: 3px 6px; }
+    .gear-data .gear-unmet { color: var(--red); background: #f5e7e2; }
+    .ring-slots fieldset { margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+    .ring-slots legend { padding: 0 4px; font-size: .82rem; font-weight: 700; }
+    .ring-slot { display: grid; grid-template-columns: minmax(0, 1fr) 58px; gap: 4px; }
+    .ring-slot + .ring-slot { margin-top: 4px; }
+    .ring-slot .text-input { margin: 0; padding: 5px; min-height: 34px; font-size: .8rem; }
     .talent-unlock { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px }
     .talent-unlock summary { cursor: pointer; font-size: .875rem; font-weight: 700 }
     .talent-unlock ol { padding-left: 20px; font-size: .8125rem; line-height: 1.6 }
@@ -140,10 +150,21 @@
             <small id="guildBuffNote">Aplica sobre cada atributo base, arredondado para baixo.</small>
           </div>
           <button class="reset-btn" id="resetAttributes">Redistribuir atributos</button>
+          <details class="combat-detail">
+            <summary>Anéis de atributos</summary>
+            <p class="damage-note">Selecione os atributos de cada anel e digite seus bônus.</p>
+            <div class="ring-slots" id="ringSlots"></div>
+          </details>
         </section>
 
         <section class="panel combat-panel">
           <div class="section-heading"><div><span>03</span><p>RESULTADO</p><h2>Resumo de combate</h2></div></div>
+          <div class="gear-selects">
+            <div><label class="field-label" for="weaponGroup">Categoria da arma</label><select class="text-input" id="weaponGroup"></select></div>
+            <div><label class="field-label" for="weaponModel">Modelo</label><select class="text-input" id="weaponModel"></select></div>
+          </div>
+          <p class="damage-note" id="weaponNote" aria-live="polite" hidden></p>
+          <div id="weaponDetails"></div>
           <label class="field-label" for="damageTarget">Alvo da estimativa de dano</label>
           <select class="text-input" id="damageTarget">
             <option value="neutral">Sem alvo específico</option>
@@ -178,7 +199,7 @@
             <div class="special-damage">
               <div><b>Autoataque crítico</b><output id="criticalAutoValue"></output><small id="criticalScale"></small><output id="criticalChanceBonus"></output></div>
               <p class="damage-note">Informe o dano do golpe sem os bônus de talentos para calcular as estimativas abaixo.</p>
-              <div><label for="baseDamage-weapon">Autoataque com arma</label><input class="text-input" type="number" id="baseDamage-weapon" min="0" step="any" placeholder="Dano base"><output id="specialDamage-weapon"></output></div>
+              <div id="manualWeaponDamage"><label for="baseDamage-weapon">Autoataque com arma fora do catálogo</label><input class="text-input" type="number" id="baseDamage-weapon" min="0" step="any" placeholder="Dano base"><output id="specialDamage-weapon"></output></div>
               <div><label for="baseDamage-charged">Arremesso carregado de arma</label><input class="text-input" type="number" id="baseDamage-charged" min="0" step="any" placeholder="Dano base"><output id="specialDamage-charged"></output></div>
               <div><label for="baseDamage-poison">Tick de veneno</label><input class="text-input" type="number" id="baseDamage-poison" min="0" step="any" placeholder="Dano base por tick"><output id="specialDamage-poison"></output></div>
               <div><label for="baseDamage-summon">Golpe de invocação</label><input class="text-input" type="number" id="baseDamage-summon" min="0" step="any" placeholder="Dano base"><output id="specialDamage-summon"></output></div>
@@ -229,6 +250,7 @@
   <script src="data.js"></script>
   <script src="clan-talents.js"></script>
   <script src="talent-icons.js"></script>
+  <script src="weapons.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
