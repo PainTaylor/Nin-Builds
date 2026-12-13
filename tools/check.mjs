@@ -2,27 +2,29 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const required = ['dist/index.html', 'dist/styles.css', 'dist/app.js', 'dist/data.js', 'dist/clan-talents.js', 'dist/talent-icons.js', 'dist/weapons.js'];
+const required = ['dist/index.html', 'dist/styles.css', 'dist/app.js', 'dist/data.js', 'dist/talent-icons.js', 'dist/nin-guide.js'];
 for (const file of required) {
   if (!fs.existsSync(file)) throw new Error(`Missing ${file}`);
   if (fs.statSync(file).size === 0) throw new Error(`Empty ${file}`);
 }
 const sandbox = { window: {} };
 vm.runInNewContext(fs.readFileSync('dist/data.js', 'utf8'), sandbox);
-vm.runInNewContext(fs.readFileSync('dist/clan-talents.js', 'utf8'), sandbox);
 vm.runInNewContext(fs.readFileSync('dist/talent-icons.js', 'utf8'), sandbox);
-vm.runInNewContext(fs.readFileSync('dist/weapons.js', 'utf8'), sandbox);
+vm.runInNewContext(fs.readFileSync('dist/nin-guide.js', 'utf8'), sandbox);
 const data = sandbox.window.NIN_DATA;
-const clanData = sandbox.window.NIN_CLAN_TALENTS;
+const guide = sandbox.window.NIN_GUIDE;
+const clanData = { slots: Object.values(guide.clanVariants.Toitsu), variants: guide.clanVariants };
 const icons = sandbox.window.NIN_TALENT_ICONS;
-const weapons = sandbox.window.NIN_WEAPONS;
-if (data.tree.paths.length !== 8) throw new Error('Expected 8 talent paths');
-if (data.tree.paths.reduce((sum, path) => sum + path.talents.length, 0) !== 511) throw new Error('Expected 511 talents');
+const weapons = guide.weapons;
+if (guide.paths.length !== 8) throw new Error('Expected 8 talent paths');
+if (guide.paths.reduce((sum, path) => sum + path.talents.length, 0) !== 511) throw new Error('Expected 511 talents');
 if (data.clans.catalogClans.length !== 15) throw new Error('Expected 15 clans');
-assert.match(fs.readFileSync('dist/index.html', 'utf8'), /clan-talents\.js[\s\S]*app\.js/);
 assert.match(fs.readFileSync('dist/index.html', 'utf8'), /talent-icons\.js[\s\S]*app\.js/);
-assert.match(fs.readFileSync('dist/index.html', 'utf8'), /weapons\.js[\s\S]*app\.js/);
-assert.equal(weapons.length, 68);
+assert.match(fs.readFileSync('dist/index.html', 'utf8'), /nin-guide\.js[\s\S]*app\.js/);
+assert.equal(weapons.length, 84);
+assert.equal(guide.rings.length, 42);
+assert.equal(Object.values(guide.jutsus).flat().length, 138);
+assert.equal(guide.tools.length, 9);
 assert.equal(new Set(weapons.map(weapon => weapon.name)).size, weapons.length);
 assert.equal(new Set(weapons.map(weapon => weapon.group)).size, 6);
 assert.ok(weapons.every(weapon => Number.isFinite(weapon.stats['Base Damage'])));
@@ -40,7 +42,7 @@ console.log('Static checks passed: 8 paths, 511 talents, 15 clans.');
 function openBuild(level, activePath = 5, savedOptions = {}) {
   const elements = new Map();
   const storage = new Map([['nin.build.forge.current', JSON.stringify({
-    level, village: 'Sand', clan: 'Toitsu', masteries: ['Fire'], learned: [], activePath, clanTreeVersion: 1,
+    level, village: 'Sand', clan: 'Toitsu', masteries: ['Fire'], learned: [], activePath, clanTreeVersion: 2,
     ...savedOptions
   })]]);
   let handleClick;
@@ -58,7 +60,7 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     addEventListener(type, handle) { if (type === 'click') handleClick = handle; }
   };
   const context = {
-    window: { NIN_DATA: structuredClone(data), NIN_CLAN_TALENTS: structuredClone(clanData), NIN_TALENT_ICONS: icons, NIN_WEAPONS: weapons },
+    window: { NIN_DATA: structuredClone(data), NIN_TALENT_ICONS: icons, NIN_GUIDE: structuredClone(guide) },
     document, location: { hash: '' }, structuredClone,
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     clearTimeout() {}, setTimeout() {}
@@ -67,6 +69,7 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
   const click = (selector, dataset) => handleClick({ target: {
     closest: requested => requested === selector ? { dataset } : null
   } });
+  const toolValue = id => elements.get('#toolGrid').innerHTML.match(new RegExp(`id="${id}">([^<]+)`))?.[1];
   return {
     select: talent => click('[data-talent]', { talent }),
     unlock: talent => click('[data-unlock-path]', { unlockPath: talent }),
@@ -76,8 +79,8 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     change: (selector, value) => elements.get(selector).handlers.change({ target: { value } }),
     editRing: (ring, slot, field, value) => elements.get('#ringSlots').handlers.input({ target: { dataset: { ring, slot, field }, value } }),
     typeStat: (statValue, value) => elements.get('#attributeList').handlers.focusout({ target: { dataset: { statValue }, value } }),
-    kunai: () => elements.get('#kunaiValue').textContent,
-    text: selector => elements.get(selector).textContent,
+    kunai: () => toolValue('kunaiValue'),
+    text: selector => elements.get(selector)?.textContent ?? toolValue(selector.slice(1)),
     html: selector => elements.get(selector).innerHTML,
     detail: () => elements.get('#talentDetail').innerHTML,
     mastery: () => elements.get('#jutsuGrid').innerHTML,
@@ -118,16 +121,16 @@ assert.deepEqual(tooEarly.saved().learned, []);
 
 const switchClan = openBuild(70);
 switchClan.select('clan.root');
-assert.match(switchClan.detail(), /Fios de Chakra/);
-assert.match(switchClan.detail(), /assets\/talents\/55\.png/);
+assert.match(switchClan.detail(), /Guardian Sand/);
+assert.match(switchClan.detail(), /assets\/talents\/14\.png/);
 switchClan.unlock('clan.root');
-assert.equal(switchClan.kunai(), '23,69');
+assert.equal(switchClan.kunai(), '22');
 switchClan.village('Leaf');
 switchClan.clan('Sasayaki');
 switchClan.select('clan.root');
-assert.match(switchClan.detail(), /Sombra Longa/);
+assert.match(switchClan.detail(), /Long Shadow/);
 assert.match(switchClan.detail(), /assets\/talents\/30\.png/);
-assert.equal(switchClan.kunai(), '23');
+assert.equal(switchClan.kunai(), '22');
 assert.deepEqual(switchClan.saved().learned, []);
 const old = openBuild(70, 5, { clanTreeVersion: 0, learned: ['cb.t0', 'clan.root', 'clan.a3'] });
 assert.deepEqual(old.saved().learned, ['cb.t0']);
@@ -178,14 +181,14 @@ assert.equal(guildAndSeal.saved().guildBuff, 10);
 assert.equal(guildAndSeal.text('#hpValue'), '1.290');
 assert.equal(guildAndSeal.text('#chakraValue'), '315');
 assert.equal(guildAndSeal.text('#autoValue'), '95');
-assert.equal(guildAndSeal.kunai(), '51');
+assert.equal(guildAndSeal.kunai(), '50');
 assert.match(guildAndSeal.html('#jutsuGrid'), /<strong>80<\/strong>/);
 
 const conditional = openBuild(90, 5, {
   village: 'Leaf', clan: 'Sasayaki', guildBuff: 10, stats: { int: 50 }, learned: ['clan.root']
 });
 assert.equal(conditional.text('#stat-total-int'), '57 total');
-assert.equal(conditional.text('#shurikenValue'), '49');
+assert.equal(conditional.text('#shurikenValue'), '48');
 
 const gated = openBuild(90, 5, { guildBuff: 10, masteries: ['Medical'], masteryBuffs: ['seal'], stats: { int: 60 } });
 assert.deepEqual(gated.saved().masteryBuffs, []);
@@ -217,7 +220,7 @@ const ritual = { village: 'Mist', clan: 'Murasame', masteries: ['Fire', 'Wind'],
 const combo = openBuild(90, 2, {
   ...ritual, lastMastery: 'Wind', learned: ['nj.b9', 'nj.as1', 'clan.root']
 });
-assert.match(combo.html('#jutsuGrid'), /Triple Phoenix Fireball<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div>\s*<div[^>]*><strong>78,48<\/strong>/);
+assert.match(combo.html('#jutsuGrid'), /Triple Phoenix Fireball Technique<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div>\s*<div[^>]*><strong>78,48<\/strong>/);
 assert.match(combo.html('#originSummary'), /Jutsus ocultos: \+3%/);
 assert.equal(combo.text('#autoValue'), '35');
 
@@ -261,7 +264,7 @@ gear.editRing(1, 1, 'stat', 'int');
 gear.editRing(1, 1, 'value', '3');
 assert.equal(gear.text('#stat-total-str'), '119 total');
 assert.equal(gear.text('#stat-total-int'), '80 total');
-assert.equal(gear.text('#shurikenValue'), '61,61');
+assert.equal(gear.text('#shurikenValue'), '60,6');
 assert.equal(gear.text('#attributeUsed'), 160);
 gear.change('#weaponGroup', 'Sword');
 assert.match(gear.html('#weaponModel'), /Adamantine Claymore/);
@@ -270,19 +273,19 @@ gear.change('#weaponModel', 'Adamantine Claymore');
 assert.equal(gear.text('#autoTechnique'), 'Adamantine Claymore');
 assert.equal(gear.text('#stat-total-str'), '121 total');
 assert.match(gear.html('#weaponDetails'), /STR 120 · pendente/);
-assert.equal(gear.text('#autoValue'), '107,1'); // (23 + 58 + 24) × 1,02 de Combate
-assert.equal(gear.text('#criticalAutoValue'), '133,88');
-assert.match(gear.mastery(), /Triple Phoenix Fireball<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div>\s*<div[^>]*><strong>78,54<\/strong>/);
+assert.equal(gear.text('#autoValue'), '98,94');
+assert.equal(gear.text('#criticalAutoValue'), '123,68');
+assert.match(gear.mastery(), /Triple Phoenix Fireball Technique<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div>\s*<div[^>]*><strong>78,54<\/strong>/);
 const reopened = openBuild(90, 0, gear.saved());
 assert.equal(reopened.text('#autoValue'), gear.text('#autoValue'));
 assert.deepEqual(reopened.saved().rings, gear.saved().rings);
 gear.change('#weaponGroup', 'Fan');
 assert.equal(gear.saved().weapon, '');
 gear.change('#weaponModel', 'Nitoryu Fan');
-assert.equal(gear.text('#autoValue'), '43,86'); // (24 + 21 + 4 − 6) × 1,02
+assert.equal(gear.text('#autoValue'), '38,38');
 
 const tonfa = openBuild(90, 0, { weapon: 'Wooden Tonfa', stats: { str: 10, agi: 60 }, learned: ['cb.f1'] });
-assert.equal(tonfa.text('#autoValue'), '53,53');
+assert.equal(tonfa.text('#autoValue'), '59,59');
 const staff = openBuild(90, 0, { weapon: 'Cursed Staff', stats: { int: 150, for: 100 }, guildBuff: 10 });
 assert.equal(staff.text('#stat-total-int'), '187 total');
 assert.equal(staff.text('#stat-total-for'), '95 total');
@@ -311,8 +314,8 @@ assert.match(medicalCard(healer, 'Cell Regeneration'), /<strong>111,36<\/strong>
 assert.match(medicalCard(healer, 'Mending Seal Technique'), /<strong>75,52<\/strong>.*CURA POR PULSO/);
 assert.match(medicalCard(healer, 'Mystical Palm'), /<strong>42,94%<\/strong>.*VIDA MÁX\. DO ALIADO/);
 assert.match(medicalCard(healer, 'Mystical Palm'), /39,9% do chakra máx\. do aliado/);
-assert.match(medicalCard(healer, 'Chakra Scalpel'), /<strong>—<\/strong>.*UTILIDADE/);
-for (const name of ['Poison Senbon', 'Chakra Transfer']) {
+assert.match(medicalCard(healer, 'Chakra Scalpel Technique'), /<strong>—<\/strong>.*UTILIDADE/);
+for (const name of ['Poison Senbon Technique', 'Chakra Transfer']) {
   assert.equal(medicalCard(healer, name), medicalCard(medic, name));
 }
 
@@ -323,3 +326,24 @@ assert.match(medicalCard(emergency, 'Treat Wounds'), /<strong>143,56<\/strong>/)
 assert.match(medicalCard(emergency, 'Cell Regeneration'), /<strong>146,16<\/strong>/);
 assert.match(medicalCard(openBuild(69, 7, medicSetup), 'Mending Seal Technique'), /BLOQUEADO/);
 console.log('Cura médica: bônus em aliados, pulsos, ressurreição e condições de Suporte.');
+
+const migrated = openBuild(70, 5, { clanTreeVersion: 1, learned: ['cb.t0', 'clan.root', 'clan.a3'] });
+assert.deepEqual(migrated.saved().learned, ['cb.t0']);
+assert.deepEqual(openBuild(70, 5, { clan: 'Ketsueki', clanTreeVersion: 1, learned: ['clan.root'] }).saved().learned, ['clan.root']);
+const puppet = openBuild(70, 5, { clan: 'Jakusha' });
+puppet.select('clan.a6');
+puppet.unlock('clan.a6');
+assert.match(puppet.mastery(), /Battle Puppet/);
+assert.match(puppet.mastery(), /Grau 2/);
+const genius = openBuild(70, 0, { village: 'Sand', clan: 'Gênio' });
+genius.select('cb.b6b');
+assert.match(genius.detail(), /Scorpion Throw/);
+assert.doesNotMatch(genius.html('#pathTabs'), /data-path="5"/);
+const ringId = 'codex-copper-spirit-rend-band';
+const ringBuild = openBuild(90, 0, { ringModels: [ringId, ''], ringVariants: ['1986', ''] });
+assert.equal(ringBuild.text('#stat-total-for'), '8 total');
+assert.equal(ringBuild.text('#hpValue'), '274');
+assert.match(ringBuild.text('#ring-summary-0'), /\+3 FORT/);
+const stacked = openBuild(90, 0, { learned: ['cb.apex'], meleeStacks: 5 });
+assert.equal(stacked.text('#autoValue'), '38,5');
+console.log('Nin Guide: migração de clãs, variantes de Gênio, jutsus aprendidos, anéis e acúmulos.');

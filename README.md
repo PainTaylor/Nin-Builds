@@ -1,6 +1,6 @@
 # Nin Build Forge
 
-Planejador estático de builds para Nin Online, com atributos, escalas de dano e o sistema de talentos da versão 6.0.6.1.
+Planejador estático de builds para Nin Online, com atributos, equipamento, jutsus e árvores de talentos.
 
 ## Executar localmente
 
@@ -10,15 +10,15 @@ Selecione uma vila e um clã. Em qualquer árvore, clique no talento que você q
 
 Execute `npm run check` para validar os arquivos e o catálogo. O projeto não tem dependências npm.
 
-A aba de clã carrega os 32 talentos do clã escolhido a partir do [catálogo do Nin Trade](https://nin-trade.pages.dev/#/talentos?c=clan). Os dados estão em `dist/clan-talents.js` e funcionam offline. Os pontos de clã do esquema antigo são devolvidos ao abrir uma build salva.
+A referência atual é o [Nin Guide](https://nin-guide.com/builds?lang=pt). As oito árvores, as variantes de 15 clãs, de vila e de Gênio, os requisitos e efeitos de talentos e os dados de jutsus e equipamento ficam em `dist/nin-guide.js` para uso offline. A fonte documenta a estrutura 6.0.6.1 e a revisão de efeitos e jutsus 6.0.6.3. A verificação da árvore entregue pelo servidor está pendente.
 
 O orçamento de atributos é de 315 pontos no nível 70, 335 no nível 80 e 345 no nível 90. O controle de guilda aplica até 10% sobre cada atributo base. Bônus de guilda e de técnicas são calculados separadamente sobre a base e arredondados para baixo. Os requisitos usam atributos base. As técnicas Cursed Seal, Chakra Scalpel e Pressure Point Needle e o bônus Med Corp usam os dados de referência do [NinForge](https://ninforge.xyz/).
 
-Em **Anéis de atributos**, configure até cinco bônus em cada anel. Em **Resumo de combate**, escolha a categoria e o modelo da arma. Os atributos do equipamento entram nas fórmulas de combate e jutsu, e os talentos de armas e de combate entram no autoataque e no crítico. Requisitos de equipamento aparecem como pendentes enquanto você simula a build. O catálogo de armas do [NinForge](https://ninforge.xyz/) está em `dist/weapons.js` e funciona offline.
+Em **Anéis de atributos**, escolha o modelo e a variante de cada anel ou preencha até cinco bônus por anel. Em **Resumo de combate**, escolha a categoria e o modelo da arma. O cálculo usa as escalas de armas documentadas e indica quando o ataque é estimado. Modelos do catálogo anterior continuam disponíveis para abrir builds que os usem.
 
-Use **Condições de combate** para simular bônus dependentes do alvo, do horário, do último jutsu acertado e de outras condições. As estimativas somam bônus da categoria do golpe. Em **Crítico, arremesso, veneno e invocação**, os golpes sem base documentada usam o valor informado. Jutsus de clã mostram somente o bônus específico de Jutsu Oculto, pois suas bases de dano não estão catalogadas.
+Use **Condições de combate** para testar efeitos situacionais. Jutsus aprendidos por talentos aparecem no resumo com o grau mais alto aprendido. Os dados confiáveis de dano entram na estimativa, e técnicas com fórmula desconhecida exibem os dados disponíveis.
 
-Para atualizar a cópia do catálogo, execute `node tools/import-clan-talents.mjs "caminho/do/anexo.html"` com o HTML 6.0.6.1. Ele identifica os efeitos e condições e fornece os custos padrão omitidos no catálogo.
+Para atualizar a cópia do Nin Guide, execute `node tools/import-nin-guide.mjs`, depois `npm run check`. Na migração de builds anteriores, os pontos da árvore de clã são devolvidos para Toitsu, Jakusha, Yagyu e Kazuki devido às mudanças de tema dos ramos. Os atributos, equipamentos e talentos das demais árvores são carregados normalmente.
 
 Os ícones de caminhos e talentos usam o mapeamento do [Nin Trade](https://nin-trade.pages.dev/#/talentos), com os PNGs distribuídos em `dist/assets/talents`. Execute `node tools/import-talent-icons.mjs` para atualizar o mapeamento e os arquivos.
 

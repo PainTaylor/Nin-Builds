@@ -82,7 +82,7 @@
   <header class="topbar">
     <a class="brand" href="#top" aria-label="Nin Build Forge">
       <span class="brand-mark">忍</span>
-      <span><strong>NIN BUILD</strong><small>FORGE · 6.0.6.1</small></span>
+      <span><strong>NIN BUILD</strong><small>FORGE</small></span>
     </a>
     <nav class="main-nav" aria-label="Seções">
       <a class="nav-link" href="#top">Build</a>
@@ -152,7 +152,7 @@
           <button class="reset-btn" id="resetAttributes">Redistribuir atributos</button>
           <details class="combat-detail">
             <summary>Anéis de atributos</summary>
-            <p class="damage-note">Selecione os atributos de cada anel e digite seus bônus.</p>
+            <p class="damage-note">Escolha um anel e sua variante ou digite os bônus manualmente.</p>
             <div class="ring-slots" id="ringSlots"></div>
           </details>
         </section>
@@ -177,22 +177,20 @@
             <label class="field-label" for="combatTime">Horário do jogo</label>
             <select id="combatTime" class="text-input">
               <option value="">Qualquer horário</option><option value="day">Dia</option>
-              <option value="midday">Meio-dia (10h–14h)</option><option value="night">Noite</option>
+              <option value="midday">Meio-dia (10h–14h)</option><option value="dusk">Entardecer</option><option value="night">Noite</option>
             </select>
             <label class="field-label" for="previousMastery">Maestria do último jutsu acertado (até 6 s)</label>
             <select id="previousMastery" class="text-input"></select>
             <div class="combat-flags" id="damageFlags"></div>
+            <div id="meleeStacksRow" hidden><label class="field-label" for="meleeStacks">Acúmulos do ápice de Combate</label><input class="text-input" type="number" id="meleeStacks" min="0" max="5" value="0"></div>
+            <div id="jutsuStacksRow" hidden><label class="field-label" for="jutsuStacks">Acúmulos do ápice de Ninjutsu</label><input class="text-input" type="number" id="jutsuStacks" min="0" max="10" value="0"></div>
           </details>
           <div class="combat-stats">
             <article><small>VIDA</small><strong id="hpValue">0</strong><span>210 + FORT × 8</span></article>
             <article><small>CHAKRA</small><strong id="chakraValue">0</strong><span>25 + CHK × 5</span></article>
             <article><small>ATAQUE</small><strong id="autoValue">0</strong><span id="autoTechnique">desarmado</span></article>
           </div>
-          <div class="tools-grid">
-            <article><span>Kunai</span><strong id="kunaiValue">0</strong><small>21 + STR × 0,5</small></article>
-            <article><span>Shuriken</span><strong id="shurikenValue">0</strong><small>21 + INT × 0,5</small></article>
-            <article><span>Senbon</span><strong id="senbonValue">0</strong><small>21 + CHK × 0,5</small></article>
-          </div>
+          <div class="tools-grid" id="toolGrid"></div>
           <div class="selection-card" id="originSummary"></div>
           <details class="combat-detail">
             <summary>Crítico, arremesso, veneno e invocação</summary>
@@ -248,9 +246,8 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="data.js"></script>
-  <script src="clan-talents.js"></script>
   <script src="talent-icons.js"></script>
-  <script src="weapons.js"></script>
+  <script src="nin-guide.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
