@@ -294,3 +294,32 @@ incompatible.technique('scalpel');
 assert.equal(incompatible.saved().weapon, '');
 assert.equal(incompatible.text('#autoTechnique'), 'Chakra Scalpel');
 console.log('Equipamentos: anéis, fórmulas por arma, talentos, requisitos base e builds salvas.');
+
+const medicSetup = { clan: 'Ketsueki', masteries: ['Medical'], stats: { cha: 140, int: 65 } };
+const medicalCard = (build, name) => build.mastery().split('</article>').find(card => card.includes(`<h3>${name}</h3>`));
+const medic = openBuild(90, 7, medicSetup);
+assert.match(medicalCard(medic, 'Treat Wounds'), /<strong>97<\/strong>/);
+medic.select('sp.t0');
+medic.unlock('sp.t0');
+assert.match(medicalCard(medic, 'Treat Wounds'), /<strong>98,94<\/strong>.*CURA EM ALIADO/);
+
+const healer = openBuild(90, 7, {
+  ...medicSetup, learned: ['clan.root', 'sp.t0', 'sp.a6b', 'sp.b2', 'sp.a3', 'sp.cap']
+});
+assert.match(medicalCard(healer, 'Treat Wounds'), /<strong>104,76<\/strong>/);
+assert.match(medicalCard(healer, 'Cell Regeneration'), /<strong>111,36<\/strong>.*CURA POR PULSO/);
+assert.match(medicalCard(healer, 'Mending Seal Technique'), /<strong>75,52<\/strong>.*CURA POR PULSO/);
+assert.match(medicalCard(healer, 'Mystical Palm'), /<strong>42,94%<\/strong>.*VIDA MÁX\. DO ALIADO/);
+assert.match(medicalCard(healer, 'Mystical Palm'), /39,9% do chakra máx\. do aliado/);
+assert.match(medicalCard(healer, 'Chakra Scalpel'), /<strong>—<\/strong>.*UTILIDADE/);
+for (const name of ['Poison Senbon', 'Chakra Transfer']) {
+  assert.equal(medicalCard(healer, name), medicalCard(medic, name));
+}
+
+const emergency = openBuild(90, 7, {
+  ...medicSetup, learned: healer.saved().learned, damageFlags: ['belowHalf', 'pacifist']
+});
+assert.match(medicalCard(emergency, 'Treat Wounds'), /<strong>143,56<\/strong>/);
+assert.match(medicalCard(emergency, 'Cell Regeneration'), /<strong>146,16<\/strong>/);
+assert.match(medicalCard(openBuild(69, 7, medicSetup), 'Mending Seal Technique'), /BLOQUEADO/);
+console.log('Cura médica: bônus em aliados, pulsos, ressurreição e condições de Suporte.');

@@ -35,7 +35,7 @@
     guildless: 'Sem guilda',
     duel: 'Em duelo ou evento',
     lowHealth: 'Minha vida abaixo de 30%',
-    belowHalf: 'Alvo abaixo de 50% de vida',
+    belowHalf: 'Alvo da cura ou do ataque abaixo de 50% de vida',
     below30: 'Alvo abaixo de 30% de vida',
     controlled: 'Alvo atordoado ou imobilizado',
     slowed: 'Alvo desacelerado',
@@ -50,10 +50,21 @@
     seenCast: 'Vi o alvo conjurar há até 10 s',
     wakingEye: 'Waking Eye ativo',
     hiddenHit: 'Meu jutsu de clã acertou o alvo há até 5 s',
-    rain: 'Sobre a água ou na chuva'
+    rain: 'Sobre a água ou na chuva',
+    pacifist: 'Sem acertar um inimigo nos últimos 8 s'
   };
   const DAMAGE_BASES = ['weapon', 'charged', 'poison', 'summon'];
   const STAT_EFFECTS = { str: 'Strength', for: 'Fortitude', int: 'Intellect', agi: 'Agility', cha: 'Chakra' };
+  const MEDICAL_HEALING = {
+    'Treat Wounds': 'direct',
+    'Cell Regeneration': 'periodic',
+    'Mystical Palm': 'revive',
+    'Mending Seal Technique': 'periodic'
+  };
+  // Técnica avançada e escala do catálogo público do NinForge.
+  const MEDICAL_JUTSUS = [...DATA.jutsus.Medical, {
+    name: 'Mending Seal Technique', levelReq: 70, statReq: { stat: 'cha', value: 120 }, baseDamage: 10, scaling: .35
+  }];
   const WEAPON_LABELS = { Level: 'Nível', 'Base Damage': 'Dano base', Range: 'Alcance', 'Attack Speed': 'Velocidade de ataque', Rarity: 'Raridade', 'Critical Rate': 'Chance crítica', Bonus: 'Efeito', 'Life Steal': 'Roubo de vida', 'Chakra Steal': 'Roubo de chakra' };
   const WEAPON_STAT_KEYS = new Map(Object.entries(STAT_EFFECTS).map(([key, name]) => [name.toLowerCase(), key]));
   // Referência de técnicas e escalas: NinForge.
@@ -389,7 +400,7 @@
     const direct = {
       lowHealth: 'LowHealth', summon: 'SummonOut', boneBlade: 'BoneBladeDrawn',
       fixedGaze: 'TargetFixedGaze', seenCast: 'TargetSeenCasting', wakingEye: 'WakingEye',
-      hiddenHit: 'TargetHitByHiddenJutsu', rain: 'OnWaterOrInRain'
+      hiddenHit: 'TargetHitByHiddenJutsu', rain: 'OnWaterOrInRain', pacifist: 'Pacifist'
     };
     for (const [flag, condition] of Object.entries(direct)) addWhen(active.has(flag), condition);
     return conditions;
@@ -516,25 +527,36 @@
       return;
     }
     const cards = [];
-    state.masteries.forEach(mastery => (DATA.jutsus[mastery] || []).forEach(jutsu => {
+    state.masteries.forEach(mastery => (mastery === 'Medical' ? MEDICAL_JUTSUS : DATA.jutsus[mastery] || []).forEach(jutsu => {
       const stat = jutsu.statReq?.stat || 'int';
+      const abbr = ATTRS[stat]?.[1] || stat.toUpperCase();
       const unlocked = state.level >= jutsu.levelReq && state.stats[stat] >= (jutsu.statReq?.value || 0);
-      const base = jutsu.baseDamage + Math.floor(stats[stat] * jutsu.scaling);
-      const utility = mastery === 'Medical' && stat === 'cha';
-      const healsOverTime = jutsu.name === 'Cell Regeneration';
-      const healing = utility && jutsu.name !== 'Chakra Transfer';
-      const result = healing
-        ? applyBonuses(base, bonuses, healsOverTime ? ['HealingDone', 'HealOverTime'] : ['HealingDone'])
-        : base && !utility ? applyBonuses(base, bonuses, jutsuDamageEffects(mastery, stat), true) : { amount: base, percent: 0 };
+      const healing = mastery === 'Medical' && MEDICAL_HEALING[jutsu.name];
+      const revive = healing === 'revive';
+      const transfer = mastery === 'Medical' && jutsu.name === 'Chakra Transfer';
+      const utility = mastery === 'Medical' && !healing && !transfer && !jutsu.baseDamage && !jutsu.scaling;
+      // Porcentagem de vida e chakra recuperados ao reviver, conforme a wiki comunitária.
+      const base = revive ? 10 + stats.cha * .2 : jutsu.baseDamage + Math.floor(stats[stat] * jutsu.scaling);
+      const damage = !healing && !transfer && base !== 0;
+      const effects = healing ? ['HealingDone', 'HealingOnOthers'] : [];
+      if (healing === 'periodic') effects.push('HealOverTime');
+      if (revive) effects.push('RevivedVitals');
+      if (damage) effects.push(...jutsuDamageEffects(mastery, stat));
+      const result = applyBonuses(base, bonuses, effects, damage);
       const talentBonus = result.percent ? ` · ${result.percent > 0 ? '+' : ''}${formatDamage.format(result.percent)}% dos talentos` : '';
       const criticalBonus = ((bonuses.get('CriticalChance') || 0) +
         (mastery === 'Lightning' ? bonuses.get('LightningCriticalChance') || 0 : 0)) / 100;
-      const criticalNote = base && !utility && criticalBonus ? ` · +${formatDamage.format(criticalBonus)} p.p. chance crítica` : '';
-      const metric = utility ? (jutsu.name === 'Chakra Transfer' ? 'CHAKRA' : 'CURA') : 'DANO';
+      const criticalNote = damage && criticalBonus ? ` · +${formatDamage.format(criticalBonus)} p.p. chance crítica` : '';
+      const metric = revive ? 'VIDA MÁX. DO ALIADO' : healing === 'periodic' ? 'CURA POR PULSO' : healing ? 'CURA EM ALIADO'
+        : transfer ? 'CHAKRA' : utility ? 'UTILIDADE' : 'DANO';
+      const amount = revive ? `${formatDamage.format(clamp(result.amount, 0, 100))}%` : utility ? '—' : formatDamage.format(result.amount);
+      const formula = revive
+        ? `10% da vida máx. + ${abbr} × 0,2 p.p.${talentBonus} · ${formatDamage.format(clamp(applyBonuses(base, bonuses, ['RevivedVitals']).amount, 0, 100))}% do chakra máx. do aliado`
+        : utility ? '' : `${jutsu.baseDamage} base + ${abbr} × ${String(jutsu.scaling).replace('.', ',')}${talentBonus}${criticalNote}`;
       cards.push(`<article class="jutsu-card ${unlocked ? '' : 'locked'}">
-        <div><span class="mastery">${esc(mastery.toUpperCase())}</span><h3>${esc(jutsu.name)}</h3><div class="requirements">Nv. ${jutsu.levelReq} · ${ATTRS[stat]?.[1] || stat.toUpperCase()} ${jutsu.statReq?.value || 0}</div></div>
-        <div class="jutsu-damage"><strong>${formatDamage.format(result.amount)}</strong><small>${unlocked ? metric : 'BLOQUEADO'}</small></div>
-        <div class="jutsu-formula">${jutsu.baseDamage} base + ${ATTRS[stat]?.[1] || stat.toUpperCase()} × ${String(jutsu.scaling).replace('.', ',')}${talentBonus}${criticalNote}</div>
+        <div><span class="mastery">${esc(mastery.toUpperCase())}</span><h3>${esc(jutsu.name)}</h3><div class="requirements">Nv. ${jutsu.levelReq} · ${abbr} ${jutsu.statReq?.value || 0}</div></div>
+        <div class="jutsu-damage"><strong>${amount}</strong><small>${unlocked ? metric : 'BLOQUEADO'}</small></div>
+        ${formula ? `<div class="jutsu-formula">${formula}</div>` : ''}
       </article>`);
     }));
     host.innerHTML = cards.join('');
