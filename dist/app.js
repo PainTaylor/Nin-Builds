@@ -652,6 +652,7 @@
   }
 
   const jutsuIcon = icon => icon ? `<img class="jutsu-icon" src="${esc(icon)}" width="28" height="28" alt="" loading="lazy">` : '';
+  const jutsuDescription = ({ description }) => description ? `<p class="jutsu-description">${esc(description)}</p>` : '';
 
   function renderJutsuLoadout() {
     state.jutsuSlots = state.jutsuSlots.map(id => jutsuChoices.has(id) ? id : '');
@@ -723,6 +724,7 @@
       const card = `<article class="jutsu-card ${unlocked ? '' : 'locked'}">
         <div class="jutsu-title">${jutsuIcon(jutsu.icon)}<div><span class="mastery">${esc(mastery.toUpperCase())}</span><h3>${esc(jutsu.name)}</h3><div class="requirements" title="${esc(jutsu.ptName || '')}">Nv. ${jutsu.levelReq}${requirements.map(req => ` · ${ATTRS[req.stat][1]} ${req.value}`).join('')}</div></div></div>
         <div class="jutsu-damage"><strong>${amount}</strong><small>${unlocked ? metric : 'BLOQUEADO'}</small></div>
+        ${jutsuDescription(jutsu)}
         ${formula || costs || timing ? `<div class="jutsu-formula">${[formula, costs, timing].filter(Boolean).join('<br>')}</div>` : ''}
       </article>`;
       jutsuChoices.set(jutsu.id, { card, name: jutsu.ptName || jutsu.name, icon: jutsu.icon, unlocked,
@@ -744,6 +746,7 @@
       const card = `<article class="jutsu-card">
         <div class="jutsu-title">${jutsuIcon(gift.icon)}<div><span class="mastery">TALENTO</span><h3>${esc(gift.name)}</h3><div class="requirements">Grau ${gift.rank} · ${esc(talentName(node))}</div></div></div>
         <div class="jutsu-damage"><strong>${estimated}</strong><small>${gift.baseDamage === null ? 'SEM ESTIMATIVA' : 'DANO ESTIMADO'}</small></div>
+        ${jutsuDescription(gift)}
         <div class="jutsu-formula">${[jutsuCosts(gift, bonuses, '', hidden), jutsuTiming(gift)].filter(Boolean).join('<br>')}</div>
       </article>`;
       jutsuChoices.set(`talent:${gift.family}`, { card, name: PT.clanJutsuName?.[gift.name] || gift.name, icon: gift.icon, unlocked: true, group: 'Talentos ativos' });
@@ -1033,7 +1036,7 @@
       <div class="detail-chips"><span class="detail-chip">${talent.cost} pts</span><span class="detail-chip">Nível ${talent.level}</span>${talent.pathPointsNeeded ? `<span class="detail-chip">${talent.pathPointsNeeded} na árvore</span>` : ''}</div>
       ${talentText(talent) ? `<p>${esc(talentText(talent))}</p>` : ''}
       ${talent.ability ? `<p><strong>${esc(talent.ability)}</strong> ${esc(talent.abilityText)}</p>` : ''}
-      ${talent.gift?.active ? `<h3>JUTSU ATIVO · GRAU ${talent.gift.rank}</h3><p class="jutsu-title">${jutsuIcon(talent.gift.icon)}<strong>${esc(talent.gift.name)}</strong></p><p>${jutsuCosts(talent.gift, activeBonuses(), '', talent.pathId === 'clan')}</p>` : bonuses && !talent.gift ? '<p>Bônus passivo · dispensa espaço na barra de jutsus.</p>' : ''}
+      ${talent.gift?.active ? `<h3>JUTSU ATIVO · GRAU ${talent.gift.rank}</h3><p class="jutsu-title">${jutsuIcon(talent.gift.icon)}<strong>${esc(talent.gift.name)}</strong></p>${jutsuDescription(talent.gift)}<p>${jutsuCosts(talent.gift, activeBonuses(), '', talent.pathId === 'clan')}</p>` : bonuses && !talent.gift ? '<p>Bônus passivo · dispensa espaço na barra de jutsus.</p>' : ''}
       ${hasPendingJutsu(talent) ? '<p class="detail-reason">Disponível para simular. A liberação do jutsu no jogo não foi confirmada.</p>' : ''}
       <h3>PRÉ-REQUISITOS</h3><p>${talent.isRoot ? 'Talento inicial' : esc(parents || 'Conexão anterior')}${talent.choice ? `<br>Escolha exclusiva: ${esc(talent.choice)}` : ''}</p>
       ${bonuses ? `<h3>EFEITOS</h3><ul>${bonuses}</ul>` : ''}
@@ -1056,7 +1059,7 @@
       const meaning = PT.clanMeaning?.[meta.meaning] || meta.meaning;
       const updated = { Toitsu: 'Proteção e controle com areia.', Jakusha: 'Combate com marionetes.', Yagyu: 'Técnicas de gelo e controle.', Kazuki: 'Técnicas com lâminas ósseas.' };
       const description = updated[clan] || PT.clanBlurb?.[meta.blurb] || meta.blurb;
-      const jutsus = clanJutsus(clan).map(item => `<div class="clan-jutsu"><div class="slot">${SLOT_NAMES[item.id] || item.id}</div><div><strong>${esc(PT.clanJutsuName?.[item.name] || item.name)}</strong><p>Nv. ${item.level} · ${jutsuCosts(item.gift, new Map())}</p></div></div>`).join('');
+      const jutsus = clanJutsus(clan).map(item => `<div class="clan-jutsu"><div class="slot">${SLOT_NAMES[item.id] || item.id}</div><div><strong>${esc(PT.clanJutsuName?.[item.name] || item.name)}</strong>${jutsuDescription(item.gift)}<p>Nv. ${item.level} · ${jutsuCosts(item.gift, new Map())}</p></div></div>`).join('');
       return `<article class="clan-card ${state.clan === clan ? 'selected' : ''}"><div class="clan-card-head"><div><h2>${esc(clan)}</h2><div class="meaning">${esc(meaning)}</div></div><div class="village-tag">${VILLAGE_META[catalogVillage][0].toUpperCase()}</div></div><p class="clan-description">${esc(description)}</p><div class="clan-jutsus">${jutsus}</div></article>`;
     }).join('');
   }

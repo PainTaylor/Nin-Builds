@@ -28,6 +28,11 @@ assert.equal(guide.tools.length, 9);
 const guideNodes = [...guide.paths.flatMap(path => path.talents),
   ...Object.values(guide.clanVariants).flatMap(Object.values),
   ...Object.values(guide.villageVariants).flatMap(Object.values), ...guide.geniusVariants];
+const describedJutsus = [
+  ...Object.values(guide.jutsus).flat(),
+  ...guideNodes.filter(node => node.gift?.active).map(node => node.gift)
+];
+for (const jutsu of describedJutsus) assert.ok(jutsu.description?.trim(), `Descrição ausente: ${jutsu.name}`);
 const jutsuIcons = new Set([
   ...Object.values(guide.jutsus).flat().map(jutsu => jutsu.icon),
   ...guideNodes.filter(node => node.gift?.active).map(node => node.gift.icon)
@@ -375,6 +380,7 @@ loadout.select('gj.js');
 assert.match(loadout.detail(), /Bônus passivo/);
 loadout.select('gj.t2');
 assert.match(loadout.detail(), /JUTSU ATIVO/);
+assert.match(loadout.detail(), /oculta nomes e barras de vida/);
 loadout.change('#jutsuPicker', substitution);
 loadout.change('#jutsuPicker', substitution);
 loadout.change('#jutsuPicker', invisibility);
@@ -386,6 +392,8 @@ assert.equal(loadout.saved().jutsuSlots[14], 'talent:gj.t2');
 assert.match(loadout.html('#equippedJutsuGrid'), /10 CHK · 17 s recarga/);
 assert.match(loadout.html('#equippedJutsuGrid'), /15 s de duração/);
 assert.match(loadout.html('#equippedJutsuGrid'), /Haze Veil/);
+assert.match(loadout.html('#equippedJutsuGrid'), /clone de madeira/);
+assert.match(loadout.html('#equippedJutsuGrid'), /Atacar encerra a invisibilidade/);
 assert.match(loadout.html('#jutsuSlots'), /assets\/jutsus\/jutsu-icon-6\.png/);
 assert.match(loadout.html('#equippedJutsuGrid'), /assets\/jutsus\/talent-236\.png/);
 const restoredLoadout = openBuild(90, 1, loadout.saved());

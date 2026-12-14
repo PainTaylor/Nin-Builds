@@ -3,6 +3,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 const root = new URL('../dist/', import.meta.url);
+const descriptions = JSON.parse(fs.readFileSync(new URL('jutsu-descriptions-pt.json', import.meta.url), 'utf8'));
 const [talentFile, catalogFile] = process.argv.slice(2);
 const read = async (file, endpoint) => {
   if (file) return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -63,6 +64,7 @@ const toNode = (node) => {
   const rawDamage = projectile ?? direct;
   const gift = spell && {
     name: Jutsu.Name, rank: Jutsu.Rank, family: Jutsu.Family, active: Wait === 5, icon: talentIcon(spell), chakra: spell.MPCost, cooldown: spell.CDTime,
+    description: descriptions.talent[`${Jutsu.Family}:${Jutsu.Rank}`] || '',
     cast: spell.CastTime, duration: spell.Duration, interval: spell.Interval,
     baseDamage: rawDamage > 1 && /damage/i.test(spell.description) && spell.id !== 1532 ? rawDamage : null,
     scaling: Math.abs(spell.StatScalePercent || 0) / 100,
@@ -95,6 +97,7 @@ for (const entry of catalog.entries) {
   if (!rank) {
     if (entry.isSummoning) (jutsus[group] ||= []).push({
       id: entry.id, name: entry.names.en, ptName: entry.names.pt, icon: catalogIcon(entry), kind: 'utility',
+      description: descriptions.catalog[entry.id] || '',
       levelReq: entry.level || 1, requirements: [], attributes: [], baseDamage: 0, scaling: 0
     });
     continue;
@@ -107,6 +110,7 @@ for (const entry of catalog.entries) {
   const attributes = rank.attributes.map(stat => statKeys[stat]).filter(Boolean);
   (jutsus[group] ||= []).push({
     id: entry.id, name, ptName: entry.names.pt, icon: catalogIcon(entry), kind, levelReq: rank.levelRequirement || entry.level || 1,
+    description: descriptions.catalog[entry.id] || '',
     requirements, attributes, baseDamage: Math.abs(rank.baseValue || 0), scaling: Math.abs(rank.scalePercent || 0) / 100,
     chakra: rank.chakraCost, cooldown: rank.cooldownSeconds, cast: rank.castSeconds, interval: rank.intervalSeconds,
     duration: rank.durationSeconds, rangeTiles: rank.projectileRangeTiles,

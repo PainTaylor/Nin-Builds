@@ -22,6 +22,8 @@ Em **Barra de jutsus**, equipe até 15 técnicas ativas, incluindo utilidades co
 
 Os ícones de jutsus da barra, do catálogo e das fichas de talentos ativos são distribuídos localmente em `dist/assets/jutsus`, com o mapeamento do [Nin Guide](https://nin-guide.com/builds?lang=pt).
 
+As descrições em português são resumos dos efeitos documentados pelo Nin Guide. O importador usa `tools/jutsu-descriptions-pt.json` para ligar os textos ao ID de cada técnica ou à família e ao grau de um jutsu de talento.
+
 Para atualizar a cópia do Nin Guide, execute `node tools/import-nin-guide.mjs`, depois `npm run check`. Na migração de builds anteriores, os pontos da árvore de clã são devolvidos para Toitsu, Jakusha, Yagyu e Kazuki devido às mudanças de tema dos ramos. Os atributos, equipamentos e talentos das demais árvores são carregados normalmente.
 
 Os ícones de caminhos e talentos usam o mapeamento do [Nin Trade](https://nin-trade.pages.dev/#/talentos), com os PNGs distribuídos em `dist/assets/talents`. Execute `node tools/import-talent-icons.mjs` para atualizar o mapeamento e os arquivos.
