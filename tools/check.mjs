@@ -25,6 +25,17 @@ assert.equal(weapons.length, 84);
 assert.equal(guide.rings.length, 42);
 assert.equal(Object.values(guide.jutsus).flat().length, 138);
 assert.equal(guide.tools.length, 9);
+const guideNodes = [...guide.paths.flatMap(path => path.talents),
+  ...Object.values(guide.clanVariants).flatMap(Object.values),
+  ...Object.values(guide.villageVariants).flatMap(Object.values), ...guide.geniusVariants];
+const jutsuIcons = new Set([
+  ...Object.values(guide.jutsus).flat().map(jutsu => jutsu.icon),
+  ...guideNodes.filter(node => node.gift?.active).map(node => node.gift.icon)
+]);
+for (const icon of jutsuIcons) {
+  assert.match(icon, /^assets\/jutsus\/[\w.-]+\.png$/);
+  assert.ok(fs.readFileSync(`dist/${icon}`).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+}
 assert.equal(new Set(weapons.map(weapon => weapon.name)).size, weapons.length);
 assert.equal(new Set(weapons.map(weapon => weapon.group)).size, 6);
 assert.ok(weapons.every(weapon => Number.isFinite(weapon.stats['Base Damage'])));
@@ -77,6 +88,10 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     clan: clan => click('[data-clan]', { clan }),
     technique: masteryBuff => click('[data-mastery-buff]', { masteryBuff }),
     change: (selector, value) => elements.get(selector).handlers.change({ target: { value } }),
+    chooseJutsuSlot: index => elements.get('#jutsuSlots').handlers.click({ target: {
+      closest: () => ({ dataset: { jutsuSlot: String(index) } })
+    } }),
+    removeJutsu: () => elements.get('#removeJutsuSlot').handlers.click(),
     editRing: (ring, slot, field, value) => elements.get('#ringSlots').handlers.input({ target: { dataset: { ring, slot, field }, value } }),
     typeStat: (statValue, value) => elements.get('#attributeList').handlers.focusout({ target: { dataset: { statValue }, value } }),
     kunai: () => toolValue('kunaiValue'),
@@ -220,7 +235,7 @@ const ritual = { village: 'Mist', clan: 'Murasame', masteries: ['Fire', 'Wind'],
 const combo = openBuild(90, 2, {
   ...ritual, lastMastery: 'Wind', learned: ['nj.b9', 'nj.as1', 'clan.root']
 });
-assert.match(combo.html('#jutsuGrid'), /Triple Phoenix Fireball Technique<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div>\s*<div[^>]*><strong>78,48<\/strong>/);
+assert.match(combo.html('#jutsuGrid'), /Triple Phoenix Fireball Technique<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div><\/div>\s*<div[^>]*><strong>78,48<\/strong>/);
 assert.match(combo.html('#originSummary'), /Jutsus ocultos: \+3%/);
 assert.equal(combo.text('#autoValue'), '35');
 
@@ -275,7 +290,7 @@ assert.equal(gear.text('#stat-total-str'), '121 total');
 assert.match(gear.html('#weaponDetails'), /STR 120 · pendente/);
 assert.equal(gear.text('#autoValue'), '98,94');
 assert.equal(gear.text('#criticalAutoValue'), '123,68');
-assert.match(gear.mastery(), /Triple Phoenix Fireball Technique<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div>\s*<div[^>]*><strong>78,54<\/strong>/);
+assert.match(gear.mastery(), /Triple Phoenix Fireball Technique<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div><\/div>\s*<div[^>]*><strong>78,54<\/strong>/);
 const reopened = openBuild(90, 0, gear.saved());
 assert.equal(reopened.text('#autoValue'), gear.text('#autoValue'));
 assert.deepEqual(reopened.saved().rings, gear.saved().rings);
@@ -347,3 +362,45 @@ assert.match(ringBuild.text('#ring-summary-0'), /\+3 FORT/);
 const stacked = openBuild(90, 0, { learned: ['cb.apex'], meleeStacks: 5 });
 assert.equal(stacked.text('#autoValue'), '38,5');
 console.log('Nin Guide: migração de clãs, variantes de Gênio, jutsus aprendidos, anéis e acúmulos.');
+
+const substitution = 'jutsu-substitution-technique';
+const invisibility = 'jutsu-cloak-of-invisibility-technique';
+const loadout = openBuild(90, 1, { masteries: [], learned: ['gj.t2', 'gj.js'] });
+assert.equal(loadout.saved().jutsuSlots.length, 15);
+assert.equal((loadout.html('#jutsuSlots').match(/data-jutsu-slot=/g) || []).length, 15);
+assert.match(loadout.html('#jutsuPicker'), /Substituição.*Invisibilidade/);
+assert.match(loadout.html('#jutsuPicker'), /value="talent:gj.t2"/);
+assert.doesNotMatch(loadout.html('#jutsuPicker'), /talent:gj\.js|Jutsu Repertoire/);
+loadout.select('gj.js');
+assert.match(loadout.detail(), /Bônus passivo/);
+loadout.select('gj.t2');
+assert.match(loadout.detail(), /JUTSU ATIVO/);
+loadout.change('#jutsuPicker', substitution);
+loadout.change('#jutsuPicker', substitution);
+loadout.change('#jutsuPicker', invisibility);
+loadout.chooseJutsuSlot(14);
+loadout.change('#jutsuPicker', 'talent:gj.t2');
+assert.equal(loadout.text('#jutsuSlotCount'), '3 / 15');
+assert.deepEqual(loadout.saved().jutsuSlots.slice(0, 3), [substitution, invisibility, '']);
+assert.equal(loadout.saved().jutsuSlots[14], 'talent:gj.t2');
+assert.match(loadout.html('#equippedJutsuGrid'), /10 CHK · 17 s recarga/);
+assert.match(loadout.html('#equippedJutsuGrid'), /15 s de duração/);
+assert.match(loadout.html('#equippedJutsuGrid'), /Haze Veil/);
+assert.match(loadout.html('#jutsuSlots'), /assets\/jutsus\/jutsu-icon-6\.png/);
+assert.match(loadout.html('#equippedJutsuGrid'), /assets\/jutsus\/talent-236\.png/);
+const restoredLoadout = openBuild(90, 1, loadout.saved());
+assert.deepEqual(restoredLoadout.saved().jutsuSlots, loadout.saved().jutsuSlots);
+restoredLoadout.chooseJutsuSlot(1);
+restoredLoadout.removeJutsu();
+assert.equal(restoredLoadout.text('#jutsuSlotCount'), '2 / 15');
+assert.equal(restoredLoadout.saved().jutsuSlots[1], '');
+
+const capped = openBuild(90, 1, { jutsuSlots: [...guide.jutsus.Utility.map(jutsu => jutsu.id), 'talent:gj.js'] });
+assert.equal(capped.text('#jutsuSlotCount'), '15 / 15');
+const medicLoadout = openBuild(90, 7, {
+  ...medicSetup, learned: ['sp.t0'], jutsuSlots: [guide.jutsus.Medical.find(jutsu => jutsu.name === 'Treat Wounds').id]
+});
+assert.match(medicLoadout.html('#equippedJutsuGrid'), /98,94<\/strong><small>CURA EM ALIADO/);
+medicLoadout.typeStat('cha', '150');
+assert.match(medicLoadout.html('#equippedJutsuGrid'), /104,04<\/strong><small>CURA EM ALIADO/);
+console.log('Barra de jutsus: 15 espaços, utilidades, talentos ativos, passivas, persistência e recálculo.');

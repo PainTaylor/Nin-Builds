@@ -11,6 +11,22 @@
     .main-nav a { color: inherit; text-decoration: none }
     .main-nav a:hover { background: #e5e2d8 }
     .damage-note { color: var(--muted); font-size: .8rem; line-height: 1.5; margin: 8px 0 14px }
+    .loadout-slots { display: grid; grid-template-columns: repeat(15, minmax(72px, 1fr)); gap: 6px; overflow-x: auto; padding: 4px 4px 9px; }
+    .jutsu-slot { min-width: 0; min-height: 75px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 5px; cursor: pointer; }
+    .jutsu-slot[aria-pressed="true"] { border-color: var(--lime-dark); outline: 2px solid var(--lime-dark); outline-offset: -2px; }
+    .jutsu-slot.pending { border-color: var(--red); }
+    .jutsu-slot span, .jutsu-slot strong { display: block; overflow-wrap: anywhere; }
+    .jutsu-slot span, .equipped-jutsu > small { color: var(--muted); font-size: .72rem; }
+    .jutsu-slot strong { margin-top: 4px; font-size: .72rem; }
+    .jutsu-icon { display: inline-block; flex: 0 0 auto; object-fit: contain; image-rendering: pixelated; }
+    .jutsu-slot .jutsu-icon { display: block; margin: 3px auto 0; }
+    .jutsu-title { display: flex; gap: 7px; align-items: center; min-width: 0; }
+    .jutsu-picker-row { display: grid; grid-template-columns: minmax(0, 440px) auto; align-items: end; justify-content: start; gap: 8px; margin-bottom: 12px; }
+    .jutsu-picker-row button { height: 45px; }
+    .equipped-jutsu { min-width: 0; }
+    .equipped-jutsu > small { display: block; margin: 0 0 5px 4px; }
+    .loadout-catalog .jutsu-grid { margin-top: 12px; }
+    @media (max-width: 720px) { .loadout-slots { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
     .combat-detail { border-top: 1px solid var(--line); padding: 12px 0; margin-top: 12px }
     .combat-detail summary { cursor: pointer; font-weight: 750; font-size: .9rem }
     .combat-flags { display: grid; gap: 8px; margin-top: 12px }
@@ -207,8 +223,17 @@
       </div>
 
       <section class="shell jutsu-section">
-        <div class="section-heading wide"><div><span>04</span><p>DANO E CURA</p><h2>Jutsus das suas maestrias</h2></div><div class="legend"><i></i> Disponível <i></i> Requisito pendente</div></div>
-        <div id="jutsuGrid" class="jutsu-grid"></div>
+        <div class="section-heading wide"><div><span>04</span><p>JUTSUS ATIVOS</p><h2>Barra de jutsus</h2></div><div class="point-bank"><small>ESPAÇOS OCUPADOS</small><strong id="jutsuSlotCount" aria-live="polite">0 / 15</strong></div></div>
+        <div id="jutsuSlots" class="loadout-slots" role="group" aria-label="15 espaços de jutsu"></div>
+        <div class="jutsu-picker-row">
+          <div><label for="jutsuPicker" id="jutsuPickerLabel" class="field-label">Espaço 1</label><select id="jutsuPicker" class="text-input"></select></div>
+          <button id="removeJutsuSlot" type="button" class="ghost-btn" disabled>Remover</button>
+        </div>
+        <div id="equippedJutsuGrid" class="jutsu-grid" aria-label="Estatísticas dos jutsus ativos"></div>
+        <details class="combat-detail loadout-catalog">
+          <summary>Consultar catálogo de jutsus e requisitos</summary>
+          <div id="jutsuGrid" class="jutsu-grid"></div>
+        </details>
       </section>
     </section>
 

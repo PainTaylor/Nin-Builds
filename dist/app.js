@@ -34,6 +34,7 @@
   const CLAN_PATH_INDEX = PATHS.findIndex(path => path.id === 'clan');
   const ELEMENTS = new Set(['Fire', 'Wind', 'Lightning', 'Earth', 'Water']);
   const MAX_LEVEL = 90;
+  const JUTSU_SLOTS = 15;
   const DAMAGE_FLAGS = {
     alone: 'Sem equipe e sem aliado a até 10 tiles',
     guildless: 'Sem guilda',
@@ -100,9 +101,12 @@
     damageTarget: 'neutral', damageFlags: [], combatTime: '', lastMastery: '', damageBases: {}, clanTreeVersion: 2,
     weapon: '', weaponGroup: '',
     ringModels: ['', ''], ringVariants: ['', ''], meleeStacks: 0, jutsuStacks: 0,
+    jutsuSlots: Array(JUTSU_SLOTS).fill(''),
     rings: Array.from({ length: 2 }, () => Array.from({ length: RING_SLOTS }, () => ({ stat: '', value: 0 })))
   };
   let state = loadInitial();
+  let selectedJutsuSlot = 0;
+  let jutsuChoices = new Map();
   let catalogVillage = state.village || 'Leaf';
   let treeZoom = 1;
   let treeWidth = 0;
@@ -145,6 +149,15 @@
     next.village = DATA.villages[value.village] ? value.village : '';
     next.clan = next.village && (value.clan === GENIUS || DATA.villages[next.village].includes(value.clan)) ? value.clan : '';
     next.masteries = Array.isArray(value.masteries) ? value.masteries.filter(item => DATA.masteries.includes(item)).slice(0, 2) : [];
+    const equipped = new Set();
+    if (Array.isArray(value.jutsuSlots)) {
+      next.jutsuSlots = next.jutsuSlots.map((_, index) => {
+        const id = value.jutsuSlots[index];
+        if (typeof id !== 'string' || !/^[a-z0-9:._-]{1,100}$/.test(id) || equipped.has(id)) return '';
+        equipped.add(id);
+        return id;
+      });
+    }
     next.guildBuff = clamp(Math.trunc(Number(value.guildBuff) || 0), 0, 10);
     next.masteryBuffs = Array.isArray(value.masteryBuffs)
       ? [...new Set(value.masteryBuffs.filter(id => Object.hasOwn(MASTERY_BUFFS, id)))]
@@ -618,25 +631,64 @@
     const elemental = ELEMENTS.has(mastery);
     const suffix = { Medical: 'Medical', Taijutsu: 'Taijutsu', 'Weapon Master': 'Weapon', Wind: 'Wind' }[mastery];
     const pairs = [
-      ['chakra', 'CHK', ['ChakraCost', suffix && `${suffix}ChakraCost`, elemental && 'ElementalChakraCost', hidden && 'HiddenJutsuChakraCost']],
-      ['cooldown', 's recarga', ['JutsuCooldown', suffix && `${suffix}Cooldown`]],
+      ['chakra', 'CHK', ['ChakraCost', suffix && `${suffix}ChakraCost`, elemental && 'ElementalChakraCost', hidden && 'HiddenJutsuChakraCost',
+        jutsu.id === 'jutsu-body-flicker-technique' && 'BodyFlickerChakraCost']],
+      ['cooldown', 's recarga', ['JutsuCooldown', suffix && `${suffix}Cooldown`,
+        jutsu.id === 'jutsu-substitution-technique' && 'SubstitutionCooldown']],
       ['cast', 's conjuração', ['CastSpeed', suffix && `${suffix}CastSpeed`, elemental && 'ElementalCastSpeed']]
     ];
     return pairs.filter(([key]) => Number.isFinite(jutsu[key])).map(([key, unit, effects]) => {
-      const cut = clamp(effects.reduce((sum, effect) => sum + (bonuses.get(effect) || 0), 0), 0, 5000);
+      const limit = key === 'cooldown' && jutsu.id === 'jutsu-substitution-technique' ? 1000 : 5000;
+      const cut = clamp(effects.reduce((sum, effect) => sum + (bonuses.get(effect) || 0), 0), 0, limit);
       const adjusted = jutsu[key] * (10000 - cut) / 10000;
       return `${formatDamage.format(key === 'chakra' ? Math.floor(adjusted) : adjusted)} ${unit}`;
     }).join(' · ');
   }
 
+  function jutsuTiming(jutsu) {
+    return [[jutsu.duration, 's de duração'], [jutsu.interval, 's entre pulsos'], [jutsu.rangeTiles, 'tiles de alcance']]
+      .filter(([value]) => Number.isFinite(value) && value > 0)
+      .map(([value, unit]) => `${formatDamage.format(value)} ${unit}`).join(' · ');
+  }
+
+  const jutsuIcon = icon => icon ? `<img class="jutsu-icon" src="${esc(icon)}" width="28" height="28" alt="" loading="lazy">` : '';
+
+  function renderJutsuLoadout() {
+    state.jutsuSlots = state.jutsuSlots.map(id => jutsuChoices.has(id) ? id : '');
+    const equipped = new Set(state.jutsuSlots.filter(Boolean));
+    $('#jutsuSlotCount').textContent = `${equipped.size} / ${JUTSU_SLOTS}`;
+    $('#jutsuSlots').innerHTML = state.jutsuSlots.map((id, index) => {
+      const entry = jutsuChoices.get(id);
+      return `<button type="button" class="jutsu-slot ${entry && !entry.unlocked ? 'pending' : ''}" data-jutsu-slot="${index}"
+        aria-pressed="${index === selectedJutsuSlot}" aria-label="Espaço ${index + 1} · ${esc(entry?.name || 'vazio')}"
+        title="${esc(entry?.name || 'Vazio')}"><span>${index + 1}</span>${jutsuIcon(entry?.icon)}<strong>${esc(entry?.name || '+')}</strong></button>`;
+    }).join('');
+    const selected = state.jutsuSlots[selectedJutsuSlot];
+    const groups = new Map();
+    for (const [id, entry] of jutsuChoices) {
+      if (!entry.unlocked || equipped.has(id) && id !== selected) continue;
+      if (!groups.has(entry.group)) groups.set(entry.group, []);
+      groups.get(entry.group).push(`<option value="${esc(id)}">${esc(entry.name)}</option>`);
+    }
+    $('#jutsuPickerLabel').textContent = `Espaço ${selectedJutsuSlot + 1}`;
+    const picker = $('#jutsuPicker');
+    picker.innerHTML = '<option value="">Escolher um jutsu</option>' +
+      (selected && !jutsuChoices.get(selected).unlocked ? `<option value="${esc(selected)}" disabled>${esc(jutsuChoices.get(selected).name)} · requisito pendente</option>` : '') +
+      [...groups].map(([group, options]) => `<optgroup label="${esc(group)}">${options.join('')}</optgroup>`).join('');
+    picker.value = selected;
+    $('#removeJutsuSlot').disabled = !selected;
+    $('#equippedJutsuGrid').innerHTML = equipped.size
+      ? state.jutsuSlots.map((id, index) => {
+        const entry = jutsuChoices.get(id);
+        return entry ? `<div class="equipped-jutsu"><small>Espaço ${index + 1}</small>${entry.card}</div>` : '';
+      }).join('')
+      : '<p class="damage-note">Escolha um jutsu para ver suas estatísticas aqui.</p>';
+  }
+
   function renderJutsus(bonuses, stats) {
     const host = $('#jutsuGrid');
-    if (!state.masteries.length && !state.learned.some(id => TALENTS.get(id)?.gift)) {
-      host.innerHTML = '<div class="empty-state"><strong>Escolha suas maestrias</strong>Os jutsus, requisitos e dano calculado aparecerão aqui.</div>';
-      return;
-    }
-    const cards = [];
-    const jutsuGroups = [...state.masteries, 'Utility'];
+    jutsuChoices = new Map();
+    const jutsuGroups = ['Utility', ...new Set(state.masteries)];
     jutsuGroups.forEach(mastery => (GUIDE.jutsus[mastery] || []).forEach(jutsu => {
       const { kind, requirements, attributes, periodic } = jutsu;
       const stat = attributes[0] || requirements[0]?.stat || 'int';
@@ -667,16 +719,19 @@
         ? `10% da vida máx. + ${abbr} × 0,2 p.p.${talentBonus} · ${formatDamage.format(clamp(applyBonuses(base, bonuses, ['RevivedVitals']).amount, 0, 100))}% do chakra máx. do aliado`
         : utility ? '' : `${jutsu.baseDamage} base${hasScale ? ` + ${abbr} × ${formatDamage.format(jutsu.scaling)}` : ''}${attributes.length > 1 ? ' · escala conjunta não confirmada' : ''}${talentBonus}${criticalNote}`;
       const costs = jutsuCosts(jutsu, bonuses, mastery);
-      cards.push(`<article class="jutsu-card ${unlocked ? '' : 'locked'}">
-        <div><span class="mastery">${esc(mastery.toUpperCase())}</span><h3>${esc(jutsu.name)}</h3><div class="requirements" title="${esc(jutsu.ptName || '')}">Nv. ${jutsu.levelReq}${requirements.map(req => ` · ${ATTRS[req.stat][1]} ${req.value}`).join('')}</div></div>
+      const timing = jutsuTiming(jutsu);
+      const card = `<article class="jutsu-card ${unlocked ? '' : 'locked'}">
+        <div class="jutsu-title">${jutsuIcon(jutsu.icon)}<div><span class="mastery">${esc(mastery.toUpperCase())}</span><h3>${esc(jutsu.name)}</h3><div class="requirements" title="${esc(jutsu.ptName || '')}">Nv. ${jutsu.levelReq}${requirements.map(req => ` · ${ATTRS[req.stat][1]} ${req.value}`).join('')}</div></div></div>
         <div class="jutsu-damage"><strong>${amount}</strong><small>${unlocked ? metric : 'BLOQUEADO'}</small></div>
-        ${formula || costs ? `<div class="jutsu-formula">${[formula, costs].filter(Boolean).join('<br>')}</div>` : ''}
-      </article>`);
+        ${formula || costs || timing ? `<div class="jutsu-formula">${[formula, costs, timing].filter(Boolean).join('<br>')}</div>` : ''}
+      </article>`;
+      jutsuChoices.set(jutsu.id, { card, name: jutsu.ptName || jutsu.name, icon: jutsu.icon, unlocked,
+        group: mastery === 'Utility' ? 'Básicos, utilidade e invocações' : mastery });
     }));
     const highestRanks = new Map();
     for (const id of state.learned) {
       const node = TALENTS.get(id);
-      if (!node?.gift || !pathUnlocked(PATHS[node.pathIndex]) || node.level > state.level) continue;
+      if (!node?.gift?.active || !pathUnlocked(PATHS[node.pathIndex]) || node.level > state.level) continue;
       const { family, rank } = node.gift;
       if (!highestRanks.has(family) || highestRanks.get(family).gift.rank < rank) highestRanks.set(family, node);
     }
@@ -686,13 +741,15 @@
       const effects = hidden ? ['JutsuDamage', 'AllDamage', 'HiddenJutsuDamage'] : ['JutsuDamage', 'AllDamage'];
       const scale = gift.attributes.length === 1 ? Math.floor(stats[gift.attributes[0]] * gift.scaling) : 0;
       const estimated = gift.baseDamage === null ? '—' : formatDamage.format(applyBonuses(gift.baseDamage + scale, bonuses, effects, true).amount);
-      cards.push(`<article class="jutsu-card">
-        <div><span class="mastery">TALENTO</span><h3>${esc(gift.name)}</h3><div class="requirements">Grau ${gift.rank} · ${esc(talentName(node))}</div></div>
+      const card = `<article class="jutsu-card">
+        <div class="jutsu-title">${jutsuIcon(gift.icon)}<div><span class="mastery">TALENTO</span><h3>${esc(gift.name)}</h3><div class="requirements">Grau ${gift.rank} · ${esc(talentName(node))}</div></div></div>
         <div class="jutsu-damage"><strong>${estimated}</strong><small>${gift.baseDamage === null ? 'SEM ESTIMATIVA' : 'DANO ESTIMADO'}</small></div>
-        <div class="jutsu-formula">${jutsuCosts(gift, bonuses, '', hidden)}</div>
-      </article>`);
+        <div class="jutsu-formula">${[jutsuCosts(gift, bonuses, '', hidden), jutsuTiming(gift)].filter(Boolean).join('<br>')}</div>
+      </article>`;
+      jutsuChoices.set(`talent:${gift.family}`, { card, name: PT.clanJutsuName?.[gift.name] || gift.name, icon: gift.icon, unlocked: true, group: 'Talentos ativos' });
     }
-    host.innerHTML = cards.join('');
+    host.innerHTML = [...jutsuChoices.values()].map(entry => entry.card).join('');
+    renderJutsuLoadout();
   }
 
   function renderTalentHeader() {
@@ -976,7 +1033,7 @@
       <div class="detail-chips"><span class="detail-chip">${talent.cost} pts</span><span class="detail-chip">Nível ${talent.level}</span>${talent.pathPointsNeeded ? `<span class="detail-chip">${talent.pathPointsNeeded} na árvore</span>` : ''}</div>
       ${talentText(talent) ? `<p>${esc(talentText(talent))}</p>` : ''}
       ${talent.ability ? `<p><strong>${esc(talent.ability)}</strong> ${esc(talent.abilityText)}</p>` : ''}
-      ${talent.gift ? `<h3>JUTSU · GRAU ${talent.gift.rank}</h3><p><strong>${esc(talent.gift.name)}</strong></p><p>${jutsuCosts(talent.gift, activeBonuses(), '', talent.pathId === 'clan')}</p>` : ''}
+      ${talent.gift?.active ? `<h3>JUTSU ATIVO · GRAU ${talent.gift.rank}</h3><p class="jutsu-title">${jutsuIcon(talent.gift.icon)}<strong>${esc(talent.gift.name)}</strong></p><p>${jutsuCosts(talent.gift, activeBonuses(), '', talent.pathId === 'clan')}</p>` : bonuses && !talent.gift ? '<p>Bônus passivo · dispensa espaço na barra de jutsus.</p>' : ''}
       ${hasPendingJutsu(talent) ? '<p class="detail-reason">Disponível para simular. A liberação do jutsu no jogo não foi confirmada.</p>' : ''}
       <h3>PRÉ-REQUISITOS</h3><p>${talent.isRoot ? 'Talento inicial' : esc(parents || 'Conexão anterior')}${talent.choice ? `<br>Escolha exclusiva: ${esc(talent.choice)}` : ''}</p>
       ${bonuses ? `<h3>EFEITOS</h3><ul>${bonuses}</ul>` : ''}
@@ -1074,6 +1131,30 @@
   });
 
   $('#characterName').addEventListener('input', event => { state.name = event.target.value || 'Meu Ninja'; $('#heroBuildName').textContent = state.name; persist(); });
+  $('#jutsuSlots').addEventListener('click', ({ target }) => {
+    const slot = target.closest('[data-jutsu-slot]');
+    if (!slot) return;
+    selectedJutsuSlot = Number(slot.dataset.jutsuSlot);
+    renderJutsuLoadout();
+    $('#jutsuPicker').focus();
+  });
+  $('#jutsuPicker').addEventListener('change', ({ target }) => {
+    const id = target.value;
+    if (id && (!jutsuChoices.get(id)?.unlocked || (state.jutsuSlots.includes(id) && state.jutsuSlots[selectedJutsuSlot] !== id))) return;
+    state.jutsuSlots[selectedJutsuSlot] = id;
+    if (id) {
+      const next = state.jutsuSlots.indexOf('');
+      if (next !== -1) selectedJutsuSlot = next;
+    }
+    renderJutsuLoadout();
+    persist();
+  });
+  $('#removeJutsuSlot').addEventListener('click', () => {
+    state.jutsuSlots[selectedJutsuSlot] = '';
+    renderJutsuLoadout();
+    $('#jutsuPicker').focus();
+    persist();
+  });
   $('#attributeList').addEventListener('focusout', ({ target }) => {
     const key = target.dataset.statValue;
     if (Object.hasOwn(ATTRS, key) && target.value !== String(state.stats[key])) updateAttribute(key, target.value);

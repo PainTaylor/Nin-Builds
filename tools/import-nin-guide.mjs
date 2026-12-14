@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import vm from 'node:vm';
 
 const root = new URL('../dist/', import.meta.url);
@@ -26,6 +27,23 @@ const sizes = ['Minor', 'Major', 'Grand', 'Capstone', 'Apex'];
 const villages = [null, 'Leaf', 'Sand', 'Mist'];
 const mastery = { medical: 'Medical', weapon: 'Weapon Master', taijutsu: 'Taijutsu', fire: 'Fire', wind: 'Wind', lightning: 'Lightning', earth: 'Earth', water: 'Water', utility: 'Utility' };
 const statKeys = { Strength: 'str', Fortitude: 'for', Intellect: 'int', Agility: 'agi', Chakra: 'cha' };
+const catalogIcons = new Map();
+const talentIcons = new Map();
+const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const isPng = data => data.subarray(0, 8).equals(pngSignature);
+const catalogIcon = entry => {
+  if (!/^assets\/[a-zA-Z0-9_.-]+\.png$/.test(entry.icon || '')) return '';
+  const target = `assets/jutsus/${path.posix.basename(entry.icon)}`;
+  catalogIcons.set(target, entry.icon);
+  return target;
+};
+const talentIcon = spell => {
+  const data = source.spellIcons?.[spell.icon];
+  if (!data?.startsWith('data:image/png;base64,')) return '';
+  const target = `assets/jutsus/talent-${spell.icon}.png`;
+  talentIcons.set(target, Buffer.from(data.slice('data:image/png;base64,'.length), 'base64'));
+  return target;
+};
 const format = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 const formatBonus = (value, suffix) => `${value > 0 ? '+' : ''}${format.format(value)}${suffix}`;
 const toBonus = ({ Effect, Value, Condition }) => {
@@ -44,7 +62,7 @@ const toNode = (node) => {
   const direct = [0, 6].includes(spell?.type) ? spell.Vital : 0;
   const rawDamage = projectile ?? direct;
   const gift = spell && {
-    name: Jutsu.Name, rank: Jutsu.Rank, family: Jutsu.Family, chakra: spell.MPCost, cooldown: spell.CDTime,
+    name: Jutsu.Name, rank: Jutsu.Rank, family: Jutsu.Family, active: Wait === 5, icon: talentIcon(spell), chakra: spell.MPCost, cooldown: spell.CDTime,
     cast: spell.CastTime, duration: spell.Duration, interval: spell.Interval,
     baseDamage: rawDamage > 1 && /damage/i.test(spell.description) && spell.id !== 1532 ? rawDamage : null,
     scaling: Math.abs(spell.StatScalePercent || 0) / 100,
@@ -76,7 +94,7 @@ for (const entry of catalog.entries) {
   if (!group || entry.jutsuClient?.legacy) continue;
   if (!rank) {
     if (entry.isSummoning) (jutsus[group] ||= []).push({
-      id: entry.id, name: entry.names.en, ptName: entry.names.pt, kind: 'utility',
+      id: entry.id, name: entry.names.en, ptName: entry.names.pt, icon: catalogIcon(entry), kind: 'utility',
       levelReq: entry.level || 1, requirements: [], attributes: [], baseDamage: 0, scaling: 0
     });
     continue;
@@ -88,9 +106,10 @@ for (const entry of catalog.entries) {
   const requirements = rank.attributeRequirements.map(({ stat, value }) => ({ stat: statKeys[stat], value })).filter(req => req.stat);
   const attributes = rank.attributes.map(stat => statKeys[stat]).filter(Boolean);
   (jutsus[group] ||= []).push({
-    id: entry.id, name, ptName: entry.names.pt, kind, levelReq: rank.levelRequirement || entry.level || 1,
+    id: entry.id, name, ptName: entry.names.pt, icon: catalogIcon(entry), kind, levelReq: rank.levelRequirement || entry.level || 1,
     requirements, attributes, baseDamage: Math.abs(rank.baseValue || 0), scaling: Math.abs(rank.scalePercent || 0) / 100,
     chakra: rank.chakraCost, cooldown: rank.cooldownSeconds, cast: rank.castSeconds, interval: rank.intervalSeconds,
+    duration: rank.durationSeconds, rangeTiles: rank.projectileRangeTiles,
     periodic: kind === 'heal' && (name === 'Mending Seal Technique' || name === 'Cell Regeneration')
   });
 }
@@ -148,5 +167,21 @@ const payload = {
   paths, clanVariants, villageVariants, geniusVariants, jutsus, rings, weapons, tools,
   movedClans: Object.keys(source.provenance.clanBranchReview?.clanMap || {}).map(id => source.clans.find(c => c.Clan === Number(id))?.Name).filter(Boolean)
 };
+fs.mkdirSync(new URL('assets/jutsus/', root), { recursive: true });
+for (const [file, data] of talentIcons) {
+  if (!isPng(data)) throw new Error(`Ícone de talento inválido: ${file}`);
+  fs.writeFileSync(new URL(file, root), data);
+}
+const downloads = [...catalogIcons];
+for (let i = 0; i < downloads.length; i += 10) {
+  await Promise.all(downloads.slice(i, i + 10).map(async ([file, sourcePath]) => {
+    const target = new URL(file, root);
+    if (fs.existsSync(target) && isPng(fs.readFileSync(target))) return;
+    const response = await fetch(new URL(sourcePath, 'https://nin-guide.com/'), { signal: AbortSignal.timeout(15000) });
+    const data = Buffer.from(await response.arrayBuffer());
+    if (!response.ok || !isPng(data)) throw new Error(`Ícone indisponível no Nin Guide: ${sourcePath}`);
+    fs.writeFileSync(target, data);
+  }));
+}
 fs.writeFileSync(new URL('nin-guide.js', root), `// Dados locais de https://nin-guide.com/builds?lang=pt. Gerado por tools/import-nin-guide.mjs.\nwindow.NIN_GUIDE = ${JSON.stringify(payload)};\n`);
 console.log(`${paths.length} árvores, ${Object.keys(clanVariants).length} clãs, ${Object.values(jutsus).flat().length} jutsus, ${rings.length} anéis e ${weapons.length} armas.`);

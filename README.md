@@ -18,6 +18,10 @@ Em **Anéis de atributos**, escolha o modelo e a variante de cada anel ou preenc
 
 Use **Condições de combate** para testar efeitos situacionais. Jutsus aprendidos por talentos aparecem no resumo com o grau mais alto aprendido. Os dados confiáveis de dano entram na estimativa, e técnicas com fórmula desconhecida exibem os dados disponíveis.
 
+Em **Barra de jutsus**, equipe até 15 técnicas ativas, incluindo utilidades como Substituição e Manto da Invisibilidade. Escolha um espaço para substituir ou remover sua técnica. As estatísticas da barra acompanham os atributos, equipamentos e talentos da build. Bônus passivos continuam aplicados sem ocupar espaço.
+
+Os ícones de jutsus da barra, do catálogo e das fichas de talentos ativos são distribuídos localmente em `dist/assets/jutsus`, com o mapeamento do [Nin Guide](https://nin-guide.com/builds?lang=pt).
+
 Para atualizar a cópia do Nin Guide, execute `node tools/import-nin-guide.mjs`, depois `npm run check`. Na migração de builds anteriores, os pontos da árvore de clã são devolvidos para Toitsu, Jakusha, Yagyu e Kazuki devido às mudanças de tema dos ramos. Os atributos, equipamentos e talentos das demais árvores são carregados normalmente.
 
 Os ícones de caminhos e talentos usam o mapeamento do [Nin Trade](https://nin-trade.pages.dev/#/talentos), com os PNGs distribuídos em `dist/assets/talents`. Execute `node tools/import-talent-icons.mjs` para atualizar o mapeamento e os arquivos.
