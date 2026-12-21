@@ -15,6 +15,7 @@
     .jutsu-slot { min-width: 0; min-height: 75px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 5px; cursor: pointer; }
     .jutsu-slot[aria-pressed="true"] { border-color: var(--lime-dark); outline: 2px solid var(--lime-dark); outline-offset: -2px; }
     .jutsu-slot.pending { border-color: var(--red); }
+    .jutsu-slot:disabled { opacity: .45; cursor: not-allowed; }
     .jutsu-slot span, .jutsu-slot strong { display: block; overflow-wrap: anywhere; }
     .jutsu-slot span, .equipped-jutsu > small { color: var(--muted); font-size: .72rem; }
     .jutsu-slot strong { margin-top: 4px; font-size: .72rem; }
@@ -242,7 +243,8 @@
       </div>
 
       <section class="shell jutsu-section">
-        <div class="section-heading wide"><div><span>04</span><p>JUTSUS ATIVOS</p><h2>Barra de jutsus</h2></div><div class="point-bank"><small>ESPAÇOS OCUPADOS</small><strong id="jutsuSlotCount" aria-live="polite">0 / 15</strong></div></div>
+        <div class="section-heading wide"><div><span>04</span><p>JUTSUS ATIVOS</p><h2>Barra de jutsus</h2></div><div class="point-bank"><small>ESPAÇOS OCUPADOS</small><strong id="jutsuSlotCount" aria-live="polite">0 / 12</strong></div></div>
+        <p class="damage-note">12 espaços iniciais. Repertório de Jutsus libera até três adicionais.</p>
         <div id="jutsuSlots" class="loadout-slots" role="group" aria-label="15 espaços de jutsu"></div>
         <div class="jutsu-picker-row">
           <div><label for="jutsuPicker" id="jutsuPickerLabel" class="field-label">Espaço 1</label><select id="jutsuPicker" class="text-input"></select></div>

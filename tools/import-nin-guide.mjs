@@ -51,7 +51,7 @@ const toBonus = ({ Effect, Value, Condition }) => {
   const info = source.effectInfo[Effect];
   const percent = info.Unit === 0;
   return { effect: effects[Effect], effectId: Effect, label: info.Label, value: Value,
-    unit: percent ? 'Percent' : 'Flat', display: formatBonus(percent ? Value / 100 : Value, percent ? '%' : ''),
+    unit: percent ? 'Percent' : 'Flat', display: formatBonus(Value / 100, percent ? '%' : ''),
     condition: conditions[Condition], conditionText: '' };
 };
 const toNode = (node) => {
@@ -62,13 +62,26 @@ const toNode = (node) => {
   const projectile = spell?.type === 4 ? spell.Projectile?.damage : null;
   const direct = [0, 6].includes(spell?.type) ? spell.Vital : 0;
   const rawDamage = projectile ?? direct;
+  const documentedDamage = {
+    1581: { baseDamage: 20, scaling: .25, attributes: ['int'] },
+    1571: { baseDamage: 40, scaling: .5, attributes: ['str', 'int', 'agi'], sumAttributes: true }
+  };
+  const documentedHealing = {
+    'ketsueki.j1:1': [{ percent: 8, self: false }],
+    'ketsueki.j1:2': [{ percent: 10, self: false }],
+    'ketsueki.secret:1': [{ percent: 4, self: true }],
+    'ketsueki.secret:2': [{ percent: 4, self: true }, { percent: 2, self: false }]
+  };
   const gift = spell && {
     name: Jutsu.Name, rank: Jutsu.Rank, family: Jutsu.Family, active: Wait === 5, icon: talentIcon(spell), chakra: spell.MPCost, cooldown: spell.CDTime,
     description: descriptions.talent[`${Jutsu.Family}:${Jutsu.Rank}`] || '',
     cast: spell.CastTime, duration: spell.Duration, interval: spell.Interval,
     baseDamage: rawDamage > 1 && /damage/i.test(spell.description) && spell.id !== 1532 ? rawDamage : null,
     scaling: Math.abs(spell.StatScalePercent || 0) / 100,
-    attributes: Object.keys(statKeys).filter((_, i) => spell.ScalingStat?.[i + 1]).map(key => statKeys[key])
+    attributes: Object.keys(statKeys).filter((_, i) => spell.ScalingStat?.[i + 1]).map(key => statKeys[key]),
+    ...documentedDamage[spell.id],
+    ...(Jutsu.Family === 'genius.cb.f9.sand' && { baseDamage: 30, scaling: .4, attributes: ['str'] }),
+    healing: documentedHealing[`${Jutsu.Family}:${Jutsu.Rank}`] || []
   };
   return { id, pathId, name, cost, level, x, y, parents, pathPointsNeeded, isRoot, isShape, choice, optional, icon,
     ability, size: sizes[Size], wait: Wait === 5 ? 'Jutsu' : Wait === 0 ? 'None' : 'Pending',
@@ -114,7 +127,8 @@ for (const entry of catalog.entries) {
     requirements, attributes, baseDamage: Math.abs(rank.baseValue || 0), scaling: Math.abs(rank.scalePercent || 0) / 100,
     chakra: rank.chakraCost, cooldown: rank.cooldownSeconds, cast: rank.castSeconds, interval: rank.intervalSeconds,
     duration: rank.durationSeconds, rangeTiles: rank.projectileRangeTiles,
-    periodic: kind === 'heal' && (name === 'Mending Seal Technique' || name === 'Cell Regeneration')
+    periodic: kind === 'heal' && (rank.baseValueKind === 'periodic' || name === 'Mending Seal Technique'),
+    selfEligible: name === 'Cell Regeneration'
   });
 }
 
@@ -165,10 +179,23 @@ const weapons = catalog.entries.filter(e => e.subtype === 'weapons' && e.weaponC
 const names = new Set(weapons.map(w => w.name));
 weapons.push(...legacy.window.NIN_WEAPONS.filter(w => !names.has(w.name)));
 
+const treeIconIds = [...new Set(source.variants.map(node => node.Icon).filter(Boolean))];
+const localTreeIconIds = [];
+for (const id of treeIconIds) {
+  const target = new URL(`assets/talents/${id}.png`, root);
+  if (!fs.existsSync(target)) {
+    const data = source.talentIcons?.[id];
+    if (!data?.startsWith('data:image/png;base64,')) continue;
+    const bytes = Buffer.from(data.slice('data:image/png;base64,'.length), 'base64');
+    if (!isPng(bytes)) throw new Error(`Ícone de árvore inválido: ${id}`);
+    fs.writeFileSync(target, bytes);
+  }
+  localTreeIconIds.push(id);
+}
 const payload = {
   version: source.provenance.runtimeClientVersion, treeVersion: source.provenance.clientVersion,
   treeRefreshPending: source.provenance.treeRefreshPending, pointsByLevel: source.pointsByLevel,
-  paths, clanVariants, villageVariants, geniusVariants, jutsus, rings, weapons, tools,
+  paths, clanVariants, villageVariants, geniusVariants, jutsus, rings, weapons, tools, talentIconIds: localTreeIconIds,
   movedClans: Object.keys(source.provenance.clanBranchReview?.clanMap || {}).map(id => source.clans.find(c => c.Clan === Number(id))?.Name).filter(Boolean)
 };
 fs.mkdirSync(new URL('assets/jutsus/', root), { recursive: true });
