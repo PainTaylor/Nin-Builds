@@ -12,7 +12,7 @@ Execute `npm run check` para validar os arquivos e o catálogo. O projeto não t
 
 A referência atual é o [Nin Guide](https://nin-guide.com/builds?lang=pt). As oito árvores, as variantes de 15 clãs, de vila e de Gênio, os requisitos e efeitos de talentos e os dados de jutsus e equipamento ficam em `dist/nin-guide.js` para uso offline. A fonte documenta a estrutura 6.0.6.1 e a revisão de efeitos e jutsus 6.0.6.3. A verificação da árvore entregue pelo servidor está pendente.
 
-O orçamento de atributos é de 315 pontos no nível 70, 335 no nível 80 e 345 no nível 90. O controle de guilda aplica até 10% sobre cada atributo base. Bônus de guilda e de técnicas são calculados separadamente sobre a base e arredondados para baixo. Os requisitos usam atributos base. As técnicas Cursed Seal, Chakra Scalpel e Pressure Point Needle e o bônus Med Corp usam os dados de referência do [NinForge](https://ninforge.xyz/).
+O orçamento de atributos é de 315 pontos no nível 70 e 325 no nível 75. O máximo de talentos é 222 pontos no nível 75. Os talentos de nível 75 ou superior ficam reservados para atualizações futuras. O bônus de atributos por guilda foi removido. Os requisitos usam atributos base. As técnicas Cursed Seal, Chakra Scalpel e Pressure Point Needle e o bônus Med Corp usam os dados de referência do [NinForge](https://ninforge.xyz/).
 
 Em **Anéis de atributos**, escolha o modelo e a variante de cada anel ou preencha até cinco bônus por anel. Em **Resumo de combate**, escolha a categoria e o modelo da arma. O cálculo usa as escalas de armas documentadas e indica quando o ataque é estimado. Modelos do catálogo anterior continuam disponíveis para abrir builds que os usem.
 

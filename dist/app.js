@@ -33,7 +33,9 @@
   const TALENTS = new Map();
   const CLAN_PATH_INDEX = PATHS.findIndex(path => path.id === 'clan');
   const ELEMENTS = new Set(['Fire', 'Wind', 'Lightning', 'Earth', 'Water']);
-  const MAX_LEVEL = 90;
+  const MAX_LEVEL = 75;
+  const MAX_TALENT_LEVEL = 73;
+  const MASTERY_LEVELS = { 10: 13, 15: 18, 20: 23, 25: 28, 30: 33, 35: 38, 60: 63, 70: 73 };
   const JUTSU_SLOTS = 15;
   const DAMAGE_FLAGS = {
     alone: 'Sem equipe e sem aliado a até 10 tiles',
@@ -84,10 +86,10 @@
   const WEAPON_STAT_KEYS = new Map(Object.entries(STAT_EFFECTS).map(([key, name]) => [name.toLowerCase(), key]));
   // Referência de técnicas e escalas: NinForge.
   const MASTERY_BUFFS = {
-    seal: { name: 'Cursed Seal', mastery: 'Medical', level: 35, stat: 'int', minimum: 65, note: '+25% nos atributos base' },
+    seal: { name: 'Cursed Seal', mastery: 'Medical', level: 38, stat: 'int', minimum: 65, note: '+25% nos atributos base' },
     medCorp: { name: 'Med Corp', mastery: 'Medical', note: '+10% no Chakra base' },
-    scalpel: { name: 'Chakra Scalpel', mastery: 'Medical', level: 15, stat: 'cha', minimum: 35, attackBase: 46.25, note: 'Ataque básico escala com Chakra' },
-    needle: { name: 'Pressure Point Needle', mastery: 'Taijutsu', level: 10, stat: 'str', minimum: 15, attackBase: 47.25, note: 'Ataque básico escala com Força' }
+    scalpel: { name: 'Chakra Scalpel', mastery: 'Medical', level: 18, stat: 'cha', minimum: 35, attackBase: 46.25, note: 'Ataque básico escala com Chakra' },
+    needle: { name: 'Pressure Point Needle', mastery: 'Taijutsu', level: 13, stat: 'str', minimum: 15, attackBase: 47.25, note: 'Ataque básico escala com Força' }
   };
   const formatDamage = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
   PATHS.forEach((path, pathIndex) => path.talents.forEach(talent => {
@@ -96,7 +98,7 @@
   }));
 
   const initialState = {
-    name: 'Meu Ninja', level: MAX_LEVEL, village: '', clan: '', masteries: [], guildBuff: 0, masteryBuffs: [],
+    name: 'Meu Ninja', level: MAX_LEVEL, village: '', clan: '', masteries: [], masteryBuffs: [],
     stats: { str: 5, for: 5, int: 5, agi: 5, cha: 5 }, learned: [], activePath: 0, selectedTalent: '',
     damageTarget: 'neutral', damageFlags: [], combatTime: '', lastMastery: '', damageBases: {}, clanTreeVersion: 2,
     weapon: '', weaponGroup: '',
@@ -108,7 +110,8 @@
   let selectedJutsuSlot = 0;
   let jutsuChoices = new Map();
   let catalogVillage = state.village || 'Leaf';
-  let treeZoom = 1;
+  let treeZoom = .25;
+  let treeNeedsFit = true;
   let treeWidth = 0;
   let treeHeight = 0;
   const $ = selector => document.querySelector(selector);
@@ -158,11 +161,19 @@
         return id;
       });
     }
-    next.guildBuff = clamp(Math.trunc(Number(value.guildBuff) || 0), 0, 10);
     next.masteryBuffs = Array.isArray(value.masteryBuffs)
       ? [...new Set(value.masteryBuffs.filter(id => Object.hasOwn(MASTERY_BUFFS, id)))]
       : [];
     Object.keys(next.stats).forEach(key => next.stats[key] = clamp(Math.trunc(Number(value.stats?.[key]) || 5), 5, 350));
+    if (Number(value.level) > MAX_LEVEL) {
+      let excess = Object.values(next.stats).reduce((sum, stat) => sum + stat - 5, 0) - attributeBudget(MAX_LEVEL);
+      for (const key of Object.keys(next.stats).sort((a, b) => next.stats[b] - next.stats[a])) {
+        if (excess <= 0) break;
+        const refund = Math.min(excess, next.stats[key] - 5);
+        next.stats[key] -= refund;
+        excess -= refund;
+      }
+    }
     next.masteryBuffs = next.masteryBuffs.filter(id => masteryBuffAvailable(id, next));
     next.ringModels = next.ringModels.map((_, i) => RINGS.has(value.ringModels?.[i]) ? value.ringModels[i] : '');
     next.ringVariants = next.ringModels.map((id, i) => {
@@ -209,7 +220,7 @@
   }
 
   function attributeBudget(level = state.level) {
-    const bands = [[1, 50, 5], [50, 60, 4], [60, 70, 3], [70, 80, 2], [80, 90, 1]];
+    const bands = [[1, 50, 5], [50, 60, 4], [60, 70, 3], [70, MAX_LEVEL, 2]];
     return bands.reduce((points, [start, end, rate]) => points + Math.max(0, Math.min(level, end) - start) * rate, 0);
   }
   function attributeUsed() { return Object.values(state.stats).reduce((sum, value) => sum + value - 5, 0); }
@@ -251,6 +262,7 @@
 
   function renderAll() {
     loadClanTree();
+    state.learned = state.learned.filter(id => TALENTS.get(id)?.level <= MAX_TALENT_LEVEL);
     state.masteryBuffs = state.masteryBuffs.filter(id => masteryBuffAvailable(id));
     if (!state.masteries.includes(state.lastMastery)) state.lastMastery = '';
     const bonuses = activeBonuses();
@@ -294,8 +306,6 @@
       }).join('') + `<button class="choice-card ${state.clan === GENIUS ? 'active' : ''}" data-clan="${GENIUS}"><strong>Gênio</strong><small>Sem clã</small></button>`;
     }
     $('#masteryOptions').innerHTML = DATA.masteries.map(mastery => `<button class="mastery-chip ${state.masteries.includes(mastery) ? 'active' : ''}" data-mastery="${esc(mastery)}" ${state.masteries.length >= 2 && !state.masteries.includes(mastery) ? 'disabled' : ''}>${esc(mastery)}</button>`).join('');
-    $('#guildBuff').value = state.guildBuff;
-    $('#guildBuffValue').textContent = `${state.guildBuff}%`;
     const techniques = Object.entries(MASTERY_BUFFS).filter(([, buff]) => state.masteries.includes(buff.mastery));
     $('#masteryBuffs').hidden = techniques.length === 0;
     $('#masteryBuffOptions').innerHTML = techniques.map(([id, buff]) => {
@@ -429,7 +439,6 @@
     });
     const weaponBuffs = new Map(Object.entries(weapon?.buffs || {}).map(([key, value]) => [key.toLowerCase(), String(value)]));
     return Object.fromEntries(Object.entries(state.stats).map(([key, base]) => {
-      const guild = Math.floor(base * state.guildBuff / 100);
       const seal = state.masteryBuffs.includes('seal') ? Math.floor(base * .25) : 0;
       const medCorp = key === 'cha' && state.masteryBuffs.includes('medCorp') ? Math.floor(base * .10) : 0;
       const talentRate = (bonuses.get(STAT_EFFECTS[key]) || 0) + (bonuses.get('AllStats') || 0) +
@@ -437,7 +446,7 @@
       const buff = weaponBuffs.get(STAT_EFFECTS[key].toLowerCase()) || '0';
       const amount = Number.parseFloat(buff);
       const equipment = buff.endsWith('%') ? Math.floor(base * amount / 100) : amount;
-      const total = base + guild + seal + medCorp + ringBonuses[key] + equipment;
+      const total = base + seal + medCorp + ringBonuses[key] + equipment;
       return [key, Math.max(0, Math.floor(total * (10000 + talentRate) / 10000))];
     }));
   }
@@ -479,7 +488,7 @@
     const addWhen = (test, condition) => { if (test) conditions.add(condition); };
     addWhen(active.has('alone'), 'Teamless');
     addWhen(active.has('alone') && !active.has('duel'), 'Alone');
-    addWhen(active.has('guildless') && !state.guildBuff, 'Guildless');
+    addWhen(active.has('guildless'), 'Guildless');
     addWhen(conditions.has('Guildless') && !active.has('duel'), 'Unaffiliated');
     addWhen(state.combatTime === 'day' || state.combatTime === 'midday', 'Day');
     addWhen(state.combatTime === 'midday', 'Midday');
@@ -551,7 +560,7 @@
 
   function renderDamageScenario() {
     $('#damageFlags').innerHTML = Object.entries(DAMAGE_FLAGS).map(([id, label]) =>
-      `<label><input type="checkbox" data-damage-flag="${id}" ${state.damageFlags.includes(id) ? 'checked' : ''} ${id === 'guildless' && state.guildBuff ? 'disabled' : ''}> ${label}</label>`).join('');
+      `<label><input type="checkbox" data-damage-flag="${id}" ${state.damageFlags.includes(id) ? 'checked' : ''}> ${label}</label>`).join('');
     $('#combatTime').value = state.combatTime;
     for (const [key, { id }] of Object.entries(APEX_STACKS)) {
       $(`#${key}Row`).hidden = !state.learned.includes(id);
@@ -694,7 +703,8 @@
       const { kind, requirements, attributes, periodic } = jutsu;
       const stat = attributes[0] || requirements[0]?.stat || 'int';
       const abbr = ATTRS[stat][1];
-      const unlocked = state.level >= jutsu.levelReq && requirements.every(req => state.stats[req.stat] >= req.value);
+      const requiredLevel = mastery === 'Utility' ? jutsu.levelReq : MASTERY_LEVELS[jutsu.levelReq] || jutsu.levelReq;
+      const unlocked = state.level >= requiredLevel && requirements.every(req => state.stats[req.stat] >= req.value);
       const healing = kind === 'heal' || kind === 'revive';
       const revive = kind === 'revive';
       const transfer = kind === 'chakra';
@@ -722,7 +732,7 @@
       const costs = jutsuCosts(jutsu, bonuses, mastery);
       const timing = jutsuTiming(jutsu);
       const card = `<article class="jutsu-card ${unlocked ? '' : 'locked'}">
-        <div class="jutsu-title">${jutsuIcon(jutsu.icon)}<div><span class="mastery">${esc(mastery.toUpperCase())}</span><h3>${esc(jutsu.name)}</h3><div class="requirements" title="${esc(jutsu.ptName || '')}">Nv. ${jutsu.levelReq}${requirements.map(req => ` · ${ATTRS[req.stat][1]} ${req.value}`).join('')}</div></div></div>
+        <div class="jutsu-title">${jutsuIcon(jutsu.icon)}<div><span class="mastery">${esc(mastery.toUpperCase())}</span><h3>${esc(jutsu.name)}</h3><div class="requirements" title="${esc(jutsu.ptName || '')}">Nv. ${requiredLevel}${requirements.map(req => ` · ${ATTRS[req.stat][1]} ${req.value}`).join('')}</div></div></div>
         <div class="jutsu-damage"><strong>${amount}</strong><small>${unlocked ? metric : 'BLOQUEADO'}</small></div>
         ${jutsuDescription(jutsu)}
         ${formula || costs || timing ? `<div class="jutsu-formula">${[formula, costs, timing].filter(Boolean).join('<br>')}</div>` : ''}
@@ -779,10 +789,10 @@
     const host = $('#pathTabs');
     host.innerHTML = PATHS.map((path, index) => {
       if (path.id === 'clan' && state.clan === GENIUS) return '';
-      const learned = state.learned.filter(id => TALENTS.get(id)?.pathId === path.id).length;
+      const spent = spentInPath(path.id);
       const locked = !pathUnlocked(path);
       const label = path.id === 'clan' && state.clan ? `Clã: ${state.clan}` : pathName(path);
-      return `<button class="path-tab ${index === state.activePath ? 'active' : ''} ${locked ? 'locked' : ''}" data-path="${index}" aria-pressed="${index === state.activePath}"><img class="path-icon" src="${iconPath(pathIcon(path))}" width="22" height="22" alt=""><b>${esc(label)}</b><span>${locked ? `Nv. ${path.unlockLevel}` : learned}</span></button>`;
+      return `<button class="path-tab ${index === state.activePath ? 'active' : ''} ${locked ? 'locked' : ''}" data-path="${index}" aria-pressed="${index === state.activePath}"><img class="path-icon" src="${iconPath(pathIcon(path))}" width="22" height="22" alt=""><b>${esc(label)}</b><span>${locked ? `Nv. ${path.unlockLevel}` : spent}</span></button>`;
     }).join('');
   }
 
@@ -804,6 +814,7 @@
     const path = PATHS[talent.pathIndex];
     if (state.level < path.unlockLevel) return { ok: false, reason: `A árvore abre no nível ${path.unlockLevel}.` };
     if (!talent.name) return { ok: false, reason: 'Este nó apenas conecta talentos.' };
+    if (talent.level > MAX_TALENT_LEVEL) return { ok: false, reason: `Requer nível ${talent.level}. Talento de atualização posterior.` };
     if (blockedForRelease(talent)) return { ok: false, reason: 'Conteúdo marcado para uma atualização posterior.' };
     if (state.level < talent.level) return { ok: false, reason: `Requer nível ${talent.level}.` };
     if (!talent.isRoot && !(talent.parents || []).some(id => learned.includes(id))) return { ok: false, reason: 'Aprenda ao menos um talento anterior.' };
@@ -818,6 +829,7 @@
   function planTalentUnlock(target) {
     const path = PATHS[target.pathIndex];
     if (!pathUnlocked(path)) return { reason: `A árvore abre no nível ${path.unlockLevel}.` };
+    if (target.level > MAX_TALENT_LEVEL) return checkLearn(target);
     if (target.level > state.level) return { reason: `Requer nível ${target.level}.` };
     if (blockedForRelease(target)) return checkLearn(target);
     const rival = choiceRival(target, state.learned);
@@ -927,6 +939,8 @@
     const svg = $('#talentTree');
     svg.setAttribute('width', Math.max(1, Math.round(treeWidth * treeZoom)));
     svg.setAttribute('height', Math.max(1, Math.round(treeHeight * treeZoom)));
+    svg.setAttribute('data-overview', treeZoom < .55 ? 'true' : 'false');
+    svg.setAttribute('style', `--wheel-zoom: ${treeZoom}`);
     $('#treeZoomValue').textContent = `${Math.round(treeZoom * 100)}%`;
     $('#treeZoomOut').disabled = treeZoom <= .08;
     $('#treeZoomIn').disabled = treeZoom >= 2;
@@ -945,28 +959,56 @@
     syncTreePan();
   }
 
+  const wheelColors = ['#f59a78', '#c7a5ed', '#76bde8', '#61d4c5', '#e8c46c', '#f1d3a0', '#b3d39a', '#abc8fa'];
+  const pathAngle = index => -Math.PI / 2 + index * Math.PI / 4;
+  const polar = (radius, angle) => ({ x: radius * Math.cos(angle), y: radius * Math.sin(angle) });
+  function focusTalentPath(index) {
+    const host = $('#treeScroll');
+    const point = polar(1050, pathAngle(index));
+    setTreeZoom(.68);
+    host.scrollLeft = (point.x + treeWidth / 2) * treeZoom - host.clientWidth / 2;
+    host.scrollTop = (point.y + treeHeight / 2) * treeZoom - host.clientHeight / 2;
+    syncTreePan();
+  }
+
   function renderTalentTree() {
     const path = PATHS[state.activePath];
     const svg = $('#talentTree');
     $('#activePathName').textContent = path.id === 'clan' && state.clan ? `Clã ${state.clan}` : pathName(path);
     const count = path.talents.filter(slot => TALENTS.get(slot.id)?.name).length;
     $('#activePathMeta').textContent = `${count} talentos · abre no nível ${path.unlockLevel}`;
-    if (!path.talents.length) { svg.innerHTML = ''; return; }
     const radii = { Apex: 22, Capstone: 20, Grand: 18, Major: 16 };
-    const nodes = path.talents.map(slot => {
-      const talent = TALENTS.get(slot.id);
-      return { talent, x: talent.x * 2.4, y: talent.y * 1.6,
-        radius: talent.name ? radii[talent.size] || 13 : 3 };
+    const visiblePaths = PATHS.map((branch, index) => ({ branch, index }))
+      .filter(({ branch }) => branch.id !== 'clan' || state.clan !== GENIUS);
+    const nodes = visiblePaths.flatMap(({ branch, index }) => {
+      const talents = branch.talents.map(slot => TALENTS.get(slot.id));
+      const minX = Math.min(...talents.map(talent => talent.x));
+      const maxY = Math.max(1, ...talents.map(talent => Math.abs(talent.y)));
+      return talents.map(talent => {
+        const distance = 225 + (talent.x - minX) * 1.38;
+        const angle = pathAngle(index) + talent.y / maxY * .32;
+        const point = polar(distance, angle);
+        return { talent, ...point, radius: talent.name ? radii[talent.size] || 13 : 3 };
+      });
     });
-    const xs = nodes.map(node => node.x); const ys = nodes.map(node => node.y);
-    const minX = Math.min(...xs) - 90; const maxX = Math.max(...xs) + 90;
-    const minY = Math.min(...ys) - 95; const maxY = Math.max(...ys) + 95;
-    treeWidth = maxX - minX;
-    treeHeight = maxY - minY;
-    svg.setAttribute('viewBox', `${minX} ${minY} ${treeWidth} ${treeHeight}`);
+    treeWidth = treeHeight = 4300;
+    svg.setAttribute('viewBox', `-2150 -2150 ${treeWidth} ${treeHeight}`);
     const byId = new Map(nodes.map(node => [node.talent.id, node]));
     const learned = learnedSet();
-    let html = '';
+    let html = '<g class="wheel-rings" aria-hidden="true">' +
+      [225, 500, 800, 1100, 1400, 1700, 1950].map(radius => `<circle cx="0" cy="0" r="${radius}"/>`).join('') + '</g>';
+    for (const { branch, index } of visiblePaths) {
+      const angle = pathAngle(index);
+      const a = polar(1950, angle - Math.PI / 8), b = polar(1950, angle + Math.PI / 8);
+      const label = polar(1940, angle);
+      const root = nodes.find(node => node.talent.pathId === branch.id && node.talent.isRoot);
+      const color = wheelColors[index];
+      const title = branch.id === 'clan' && state.clan ? state.clan : pathName(branch);
+      html += `<path class="wheel-sector" d="M0 0 L${a.x} ${a.y} A1950 1950 0 0 1 ${b.x} ${b.y} Z" style="--sector:${color}"/>
+        <text class="wheel-heading" x="${label.x}" y="${label.y}" fill="${color}" text-anchor="middle">${esc(title)}</text>
+        <text class="wheel-spent" x="${label.x}" y="${label.y + 40}" text-anchor="middle">${spentInPath(branch.id)} pts</text>`;
+      if (root) html += `<line class="talent-edge ${learned.has(root.talent.id) ? 'learned' : ''}" x1="0" y1="0" x2="${root.x}" y2="${root.y}"/>`;
+    }
     nodes.forEach(({ talent, x, y }) => (talent.parents || []).forEach(parentId => {
       const parent = byId.get(parentId); if (!parent) return;
       html += `<line class="talent-edge ${learned.has(talent.id) && learned.has(parentId) ? 'learned' : ''}" x1="${parent.x}" y1="${parent.y}" x2="${x}" y2="${y}"></line>`;
@@ -989,17 +1031,23 @@
           if (occupied.some(other => box.left < other.right && box.right > other.left &&
             box.top < other.bottom && box.bottom > other.top)) continue;
           occupied.push(box);
-          label = lines.map((line, i) => `<text x="${x}" y="${top + 14 + i * lineHeight}" text-anchor="middle">${esc(line)}</text>`).join('');
+          label = lines.map((line, i) => `<text class="${talent.size === 'Minor' ? 'minor-label' : ''}" x="${x}" y="${top + 14 + i * lineHeight}" text-anchor="middle">${esc(line)}</text>`).join('');
           break;
         }
       }
-      const controls = talent.name ? ` role="button" tabindex="0" aria-label="${esc(name)}"` : '';
+      const controls = talent.name ? ` role="button" tabindex="0" aria-label="${esc(name)}${talent.level > MAX_TALENT_LEVEL ? ' · conteúdo futuro' : ''}"` : '';
       const iconRadius = radius - 3;
       const glyph = talent.name ? `<image class="talent-glyph" href="${iconPath(talentIcon(talent))}" x="${x - iconRadius}" y="${y - iconRadius}" width="${iconRadius * 2}" height="${iconRadius * 2}" aria-hidden="true"></image>` : '';
-      html += `<g class="talent-node ${status}" data-talent="${talent.id}"${controls}><title>${esc(name)}</title><circle cx="${x}" cy="${y}" r="${radius}"></circle>${glyph}${label}</g>`;
+      html += `<g class="talent-node ${status}${talent.level > MAX_TALENT_LEVEL ? ' future-talent' : ''}${talent.id === state.selectedTalent ? ' selected-talent' : ''}" data-talent="${talent.id}"${controls}><title>${esc(name)} · Nv. ${talent.level}</title><circle cx="${x}" cy="${y}" r="${radius}"></circle>${glyph}${label}</g>`;
     });
+    html += `<g class="wheel-center" aria-hidden="true"><circle r="145"/><text y="-40" text-anchor="middle">PONTOS LIVRES</text><text class="wheel-total" y="35" text-anchor="middle">${talentTotal() - talentSpent()}</text><text y="81" text-anchor="middle">de ${talentTotal()}</text></g>`;
     svg.innerHTML = html;
     resizeTree();
+    const host = $('#treeScroll');
+    if (treeNeedsFit && host.clientWidth > 0 && host.clientHeight > 0) {
+      treeNeedsFit = false;
+      setTreeZoom(Math.min(1, (host.clientWidth - 4) / treeWidth, (host.clientHeight - 4) / treeHeight), true);
+    }
     applyTalentSearch();
   }
 
@@ -1120,9 +1168,17 @@
     const stat = event.target.closest('[data-stat]');
     if (stat) { const key = stat.dataset.stat; updateAttribute(key, state.stats[key] + Number(stat.dataset.delta)); return; }
     const path = event.target.closest('[data-path]');
-    if (path) { state.activePath = Number(path.dataset.path); state.selectedTalent = ''; renderPathTabs(); renderTalentTree(); renderTalentDetail(); persist(); return; }
+    if (path) { state.activePath = Number(path.dataset.path); state.selectedTalent = ''; renderPathTabs(); renderTalentTree(); focusTalentPath(state.activePath); renderTalentDetail(); persist(); return; }
     const node = event.target.closest('[data-talent]');
-    if (node) { state.selectedTalent = node.dataset.talent; renderTalentTree(); renderTalentDetail(); persist(); return; }
+    if (node) {
+      state.selectedTalent = node.dataset.talent;
+      state.activePath = TALENTS.get(state.selectedTalent).pathIndex;
+      $$('#talentTree .talent-node').forEach(item => item.classList.toggle('selected-talent', item.dataset.talent === state.selectedTalent));
+      renderPathTabs();
+      renderTalentDetail();
+      persist();
+      return;
+    }
     const catalog = event.target.closest('[data-catalog-village]');
     if (catalog) { catalogVillage = catalog.dataset.catalogVillage; renderClanCatalog(); return; }
     if (event.target.closest('[data-single-talent]')) {
@@ -1170,6 +1226,8 @@
     if (!node || !['Enter', ' '].includes(event.key)) return;
     event.preventDefault();
     state.selectedTalent = node.dataset.talent;
+    state.activePath = TALENTS.get(state.selectedTalent).pathIndex;
+    renderPathTabs();
     renderTalentDetail();
     persist();
   });
@@ -1227,10 +1285,6 @@
     });
   }
   const setLevel = value => { state.level = clamp(Math.trunc(Number(value) || 1), 1, MAX_LEVEL); renderAll(); };
-  $('#guildBuff').addEventListener('input', event => {
-    state.guildBuff = clamp(Math.trunc(Number(event.target.value) || 0), 0, 10);
-    renderAll();
-  });
   $('#level').addEventListener('change', event => setLevel(event.target.value));
   $('#levelRange').addEventListener('input', event => setLevel(event.target.value));
   $('#resetAttributes').addEventListener('click', () => { state.stats = structuredClone(initialState.stats); renderAll(); toast('Atributos redistribuídos.'); });
@@ -1242,10 +1296,46 @@
 
   let drag = null;
   $('#treeScroll').addEventListener('scroll', syncTreePan);
+  $('#talentTree').addEventListener('dblclick', event => {
+    const node = event.target.closest('[data-talent]');
+    if (!node) return;
+    const talent = TALENTS.get(node.dataset.talent);
+    if (state.learned.includes(talent.id)) return;
+    const plan = planTalentUnlock(talent);
+    if (plan.reason || !plan.added?.length) return toast(plan.reason || 'Talento indisponível.');
+    state.learned = plan.learned;
+    renderAll();
+  });
+  $('#talentTree').addEventListener('contextmenu', event => {
+    const node = event.target.closest('[data-talent]');
+    if (!node) return;
+    event.preventDefault();
+    const talent = TALENTS.get(node.dataset.talent);
+    if (!state.learned.includes(talent.id)) return;
+    const status = checkRemove(talent);
+    if (!status.ok) return toast(status.reason);
+    state.learned = state.learned.filter(id => id !== talent.id);
+    renderAll();
+  });
+  $('#treeScroll').addEventListener('wheel', event => {
+    event.preventDefault();
+    setTreeZoom(treeZoom * (event.deltaY < 0 ? 1.15 : 1 / 1.15));
+  }, { passive: false });
   $('#treePan').addEventListener('input', event => { $('#treeScroll').scrollLeft = Number(event.target.value); });
   $('#treeZoomOut').addEventListener('click', () => setTreeZoom(treeZoom / 1.25));
   $('#treeZoomIn').addEventListener('click', () => setTreeZoom(treeZoom * 1.25));
   $('#treeFit').addEventListener('click', () => {
+    const host = $('#treeScroll');
+    setTreeZoom(Math.min(1, (host.clientWidth - 4) / treeWidth, (host.clientHeight - 4) / treeHeight), true);
+  });
+  $('#treeExpand').addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await $('#talentWorkspace').requestFullscreen();
+    } catch (_) { toast('Tela cheia indisponível neste navegador.'); }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    $('#treeExpand').textContent = document.fullscreenElement ? 'Sair da tela cheia' : 'Tela cheia';
     const host = $('#treeScroll');
     setTreeZoom(Math.min(1, (host.clientWidth - 4) / treeWidth, (host.clientHeight - 4) / treeHeight), true);
   });

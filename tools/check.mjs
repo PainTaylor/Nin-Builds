@@ -181,38 +181,51 @@ illusion.select('gj.a1');
 illusion.unlock('gj.a1');
 assert.deepEqual(illusion.saved().learned, ['gj.t0', 'gj.t1', 'gj.t2', 'gj.a1']);
 
-for (const [level, points] of [[70, 315], [71, 317], [80, 335], [81, 336], [90, 345]]) {
+for (const [level, points] of [[70, 315], [71, 317], [73, 321], [75, 325], [90, 325]]) {
   const build = openBuild(level);
   assert.equal(build.text('#attributeTotal'), points);
 }
 const apex = openBuild(90);
 apex.select('clan.apex');
 apex.unlock('clan.apex');
-assert.ok(apex.saved().learned.includes('clan.apex'));
+assert.ok(!apex.saved().learned.includes('clan.apex'));
+assert.equal(apex.saved().level, 75);
+assert.equal(apex.text('#talentTotal'), 222);
+const future = openBuild(75, 0, { learned: ['cb.r75a'] });
+future.select('cb.r75a');
+future.unlock('cb.r75a');
+assert.deepEqual(future.saved().learned, []);
+assert.match(future.detail(), /Requer nível 75/);
+assert.match(future.html('#talentTree'), /future-talent[^>]*data-talent="cb.r75a"/);
+assert.match(future.html('#talentTree'), /data-talent="nj.t0"/);
+assert.match(future.html('#talentTree'), /class="wheel-center"/);
+const oldLevel = openBuild(90, 0, { stats: { str: 350 } });
+assert.equal(oldLevel.saved().stats.str, 330);
+assert.equal(oldLevel.text('#attributeRemaining'), 0);
 
 const guildAndSeal = openBuild(90, 5, {
   guildBuff: 10, masteries: ['Medical', 'Fire'], masteryBuffs: ['seal', 'medCorp', 'scalpel'],
   stats: { str: 45, for: 100, int: 65, agi: 50, cha: 40 }
 });
 assert.equal(guildAndSeal.text('#attributeUsed'), 275);
-assert.equal(guildAndSeal.text('#attributeRemaining'), 70);
+assert.equal(guildAndSeal.text('#attributeRemaining'), 50);
 assert.deepEqual(guildAndSeal.saved().masteryBuffs, ['seal', 'medCorp', 'scalpel']);
-assert.equal(guildAndSeal.saved().guildBuff, 10);
-assert.equal(guildAndSeal.text('#hpValue'), '1.290');
-assert.equal(guildAndSeal.text('#chakraValue'), '315');
-assert.equal(guildAndSeal.text('#autoValue'), '95');
-assert.equal(guildAndSeal.kunai(), '50');
-assert.match(guildAndSeal.html('#jutsuGrid'), /<strong>80<\/strong>/);
+assert.equal(guildAndSeal.saved().guildBuff, undefined);
+assert.equal(guildAndSeal.text('#hpValue'), '1.210');
+assert.equal(guildAndSeal.text('#chakraValue'), '295');
+assert.equal(guildAndSeal.text('#autoValue'), '89');
+assert.equal(guildAndSeal.kunai(), '48');
+assert.match(guildAndSeal.html('#jutsuGrid'), /<strong>77<\/strong>/);
 
 const conditional = openBuild(90, 5, {
   village: 'Leaf', clan: 'Sasayaki', guildBuff: 10, stats: { int: 50 }, learned: ['clan.root']
 });
-assert.equal(conditional.text('#stat-total-int'), '57 total');
-assert.equal(conditional.text('#shurikenValue'), '48');
+assert.equal(conditional.text('#stat-total-int'), '52 total');
+assert.equal(conditional.text('#shurikenValue'), '46');
 
 const gated = openBuild(90, 5, { guildBuff: 10, masteries: ['Medical'], masteryBuffs: ['seal'], stats: { int: 60 } });
 assert.deepEqual(gated.saved().masteryBuffs, []);
-console.log('Level 90, guild and mastery buffs, base requirements and talent scaling passed.');
+console.log('Nível 75, talentos futuros, migração e bônus de maestria.');
 
 const ukiyoIcons = openBuild(90, 5, { village: 'Leaf', clan: 'Ukiyo' });
 ukiyoIcons.select('clan.root');
@@ -227,8 +240,8 @@ const weaponScenario = openBuild(90, 0, {
   learned: ['cb.f1', 'cb.f3', 'cb.f8', 'nj.c4', 'nj.c9', 'sg.s4'],
   damageBases: { weapon: 100, charged: 100, poison: 10, summon: 100 }
 });
-assert.equal(weaponScenario.text('#autoValue'), '35');
-assert.equal(weaponScenario.text('#criticalAutoValue'), '45,5');
+assert.equal(weaponScenario.text('#autoValue'), '30');
+assert.equal(weaponScenario.text('#criticalAutoValue'), '39');
 assert.match(weaponScenario.text('#criticalChanceBonus'), /2 pontos/);
 assert.match(weaponScenario.text('#specialDamage-weapon'), /^101 de dano.*crítico: 131,3/);
 assert.match(weaponScenario.text('#specialDamage-charged'), /^105 de dano/);
@@ -242,7 +255,7 @@ const combo = openBuild(90, 2, {
 });
 assert.match(combo.html('#jutsuGrid'), /Triple Phoenix Fireball Technique<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div><\/div>\s*<div[^>]*><strong>78,48<\/strong>/);
 assert.match(combo.html('#originSummary'), /Jutsus ocultos: \+3%/);
-assert.equal(combo.text('#autoValue'), '35');
+assert.equal(combo.text('#autoValue'), '30');
 
 const solo = {
   ...ritual, damageTarget: 'npc', damageFlags: ['alone', 'guildless'],
@@ -251,13 +264,13 @@ const solo = {
 const pve = openBuild(90, 6, solo);
 const duel = openBuild(90, 6, { ...solo, damageTarget: 'player', damageFlags: ['alone', 'guildless', 'duel'] });
 const lowTarget = openBuild(90, 6, { ...solo, damageFlags: [...solo.damageFlags, 'below30'] });
-assert.equal(pve.text('#autoValue'), '37,8');
-assert.equal(duel.text('#autoValue'), '36,05');
+assert.equal(pve.text('#autoValue'), '32,4');
+assert.equal(duel.text('#autoValue'), '30,9');
 assert.match(lowTarget.html('#jutsuGrid'), /<strong>82,08<\/strong>/);
 const dawnOrDay = openBuild(90, 5, {
   village: 'Sand', clan: 'Tendo', combatTime: 'midday', learned: ['clan.b9']
 });
-assert.equal(dawnOrDay.text('#autoValue'), '36,05');
+assert.equal(dawnOrDay.text('#autoValue'), '30,9');
 console.log('Dano contextual e especializado: crítico, arma, arremesso, veneno, invocação, PvE, duelo e troca de maestria.');
 
 const direct = openBuild(70, 0, { stats: { str: 100, int: 70 } });
@@ -282,34 +295,34 @@ gear.editRing(1, 0, 'stat', 'str');
 gear.editRing(1, 0, 'value', '4');
 gear.editRing(1, 1, 'stat', 'int');
 gear.editRing(1, 1, 'value', '3');
-assert.equal(gear.text('#stat-total-str'), '119 total');
-assert.equal(gear.text('#stat-total-int'), '80 total');
-assert.equal(gear.text('#shurikenValue'), '60,6');
+assert.equal(gear.text('#stat-total-str'), '109 total');
+assert.equal(gear.text('#stat-total-int'), '73 total');
+assert.equal(gear.text('#shurikenValue'), '56,56');
 assert.equal(gear.text('#attributeUsed'), 160);
 gear.change('#weaponGroup', 'Sword');
 assert.match(gear.html('#weaponModel'), /Adamantine Claymore/);
 assert.doesNotMatch(gear.html('#weaponModel'), /Wooden Tonfa/);
 gear.change('#weaponModel', 'Adamantine Claymore');
 assert.equal(gear.text('#autoTechnique'), 'Adamantine Claymore');
-assert.equal(gear.text('#stat-total-str'), '121 total');
+assert.equal(gear.text('#stat-total-str'), '111 total');
 assert.match(gear.html('#weaponDetails'), /STR 120 · pendente/);
-assert.equal(gear.text('#autoValue'), '98,94');
-assert.equal(gear.text('#criticalAutoValue'), '123,68');
-assert.match(gear.mastery(), /Triple Phoenix Fireball Technique<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div><\/div>\s*<div[^>]*><strong>78,54<\/strong>/);
+assert.equal(gear.text('#autoValue'), '91,8');
+assert.equal(gear.text('#criticalAutoValue'), '114,75');
+assert.match(gear.mastery(), /Triple Phoenix Fireball Technique<\/h3>[^<]*<div[^>]*>[^<]*<\/div><\/div><\/div>\s*<div[^>]*><strong>74,46<\/strong>/);
 const reopened = openBuild(90, 0, gear.saved());
 assert.equal(reopened.text('#autoValue'), gear.text('#autoValue'));
 assert.deepEqual(reopened.saved().rings, gear.saved().rings);
 gear.change('#weaponGroup', 'Fan');
 assert.equal(gear.saved().weapon, '');
 gear.change('#weaponModel', 'Nitoryu Fan');
-assert.equal(gear.text('#autoValue'), '38,38');
+assert.equal(gear.text('#autoValue'), '36,36');
 
 const tonfa = openBuild(90, 0, { weapon: 'Wooden Tonfa', stats: { str: 10, agi: 60 }, learned: ['cb.f1'] });
-assert.equal(tonfa.text('#autoValue'), '59,59');
+assert.equal(tonfa.text('#autoValue'), '55,55');
 const staff = openBuild(90, 0, { weapon: 'Cursed Staff', stats: { int: 150, for: 100 }, guildBuff: 10 });
-assert.equal(staff.text('#stat-total-int'), '187 total');
-assert.equal(staff.text('#stat-total-for'), '95 total');
-assert.equal(staff.text('#hpValue'), '970');
+assert.equal(staff.text('#stat-total-int'), '172 total');
+assert.equal(staff.text('#stat-total-for'), '85 total');
+assert.equal(staff.text('#hpValue'), '890');
 const mace = openBuild(90, 0, { weapon: 'Spiked Mace', stats: { str: 130 } });
 assert.match(mace.text('#criticalChanceBonus'), /10 pontos/);
 const incompatible = openBuild(90, 0, { weapon: 'Wooden Katana', masteries: ['Medical'], stats: { cha: 35 } });
@@ -345,6 +358,8 @@ const emergency = openBuild(90, 7, {
 assert.match(medicalCard(emergency, 'Treat Wounds'), /<strong>143,56<\/strong>/);
 assert.match(medicalCard(emergency, 'Cell Regeneration'), /<strong>146,16<\/strong>/);
 assert.match(medicalCard(openBuild(69, 7, medicSetup), 'Mending Seal Technique'), /BLOQUEADO/);
+assert.match(medicalCard(openBuild(72, 7, medicSetup), 'Mending Seal Technique'), /Nv\. 73[\s\S]*BLOQUEADO/);
+assert.match(medicalCard(openBuild(73, 7, medicSetup), 'Mending Seal Technique'), /Nv\. 73[\s\S]*CURA POR PULSO/);
 console.log('Cura médica: bônus em aliados, pulsos, ressurreição e condições de Suporte.');
 
 const migrated = openBuild(70, 5, { clanTreeVersion: 1, learned: ['cb.t0', 'clan.root', 'clan.a3'] });
@@ -365,7 +380,8 @@ assert.equal(ringBuild.text('#stat-total-for'), '8 total');
 assert.equal(ringBuild.text('#hpValue'), '274');
 assert.match(ringBuild.text('#ring-summary-0'), /\+3 FORT/);
 const stacked = openBuild(90, 0, { learned: ['cb.apex'], meleeStacks: 5 });
-assert.equal(stacked.text('#autoValue'), '38,5');
+assert.equal(stacked.text('#autoValue'), '30');
+assert.deepEqual(stacked.saved().learned, []);
 console.log('Nin Guide: migração de clãs, variantes de Gênio, jutsus aprendidos, anéis e acúmulos.');
 
 const substitution = 'jutsu-substitution-technique';

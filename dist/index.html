@@ -51,10 +51,7 @@
     .talent-unlock summary { cursor: pointer; font-size: .875rem; font-weight: 700 }
     .talent-unlock ol { padding-left: 20px; font-size: .8125rem; line-height: 1.6 }
     [data-single-talent]:not(.remove) { background: transparent; border: 1px solid var(--line) }
-    .guild-buff { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line) }
-    .guild-buff label { display: flex; justify-content: space-between; align-items: center; font-weight: 750 }
-    .guild-buff input { width: 100%; accent-color: #879f43 }
-    .guild-buff small, .stat-value small { display: block; color: var(--muted); font-size: .75rem }
+    .stat-value small { display: block; color: var(--muted); font-size: .75rem }
     .stat-value input { appearance: textfield; width: 100%; min-height: 34px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: white; color: inherit; text-align: center; font-weight: inherit; }
     .stat-value input::-webkit-inner-spin-button, .stat-value input::-webkit-outer-spin-button { appearance: none; margin: 0; }
     .mastery-buff-options { display: grid; gap: 6px }
@@ -77,6 +74,32 @@
     #talentWorkspace .tree-panel, #treeScroll { min-height: 0 }
     #treeScroll { overflow: auto; overscroll-behavior: contain }
     #talentTree { min-width: 0; min-height: 0; margin-inline: auto }
+    #treeScroll { background: radial-gradient(circle at center, #26354a 0, #15263c 52%, #0b172a 100%); }
+    #talentTree .wheel-rings circle { fill: none; stroke: #91abc3; stroke-width: 2; opacity: .16; }
+    #talentTree .wheel-sector { fill: var(--sector); fill-opacity: .055; stroke: var(--sector); stroke-opacity: .17; stroke-width: 2; }
+    #talentTree .wheel-heading { font-size: 45px; font-weight: 750; }
+    #talentTree .wheel-spent { fill: #b7cadd; font-size: 29px; }
+    #talentTree .wheel-center circle { fill: #112234; stroke: #79e6c6; stroke-width: 5; }
+    #talentTree .wheel-center text { fill: #b9d1dd; font-size: 24px; }
+    #talentTree .wheel-center .wheel-total { fill: #e3fff4; font-size: 70px; font-weight: 800; }
+    #talentTree .talent-edge { stroke: #7190ac; opacity: .46; stroke-width: 4; }
+    #talentTree .talent-edge.learned { stroke: #79e6c6; opacity: 1; stroke-width: 6; }
+    #talentTree .talent-node[role="button"] circle { fill: #182c43; stroke: #6683a1; stroke-width: 3; }
+    #talentTree .talent-node.available circle { stroke: #e4c67e; stroke-width: 5; }
+    #talentTree .talent-node.learned circle { stroke: #79e6c6; fill: #244756; stroke-width: 6; }
+    #talentTree .talent-node text { fill: #dbe6f1; stroke: #0e1d2c; stroke-width: 3px; font-size: 15px; }
+    #talentTree[data-overview="true"] .talent-node text { display: none; }
+    #talentTree[data-overview="true"] .talent-node.hit text { display: block; }
+    #talentTree[data-overview="true"] .talent-node[role="button"] circle { r: 23px; stroke-width: 5px; }
+    #talentTree[data-overview="true"] .wheel-heading { font-size: max(45px, calc(9px / var(--wheel-zoom))); paint-order: stroke; stroke: #102034; stroke-width: 7px; }
+    #talentTree[data-overview="true"] .wheel-spent { display: none; }
+    #talentTree[data-overview="true"] .wheel-center text:not(.wheel-total) { display: none; }
+    #talentTree[data-overview="true"] .wheel-center .wheel-total { font-size: max(70px, calc(14px / var(--wheel-zoom))); }
+    #talentTree .talent-node.future-talent:not(.hit):not(.selected-talent) { opacity: .28; }
+    #talentTree .talent-node.selected-talent circle, #talentTree .talent-node.hit circle { stroke: #fff2ad; stroke-width: 6px; opacity: 1; }
+    #talentTree .talent-node.locked:not(.dim):not(.future-talent) { opacity: .65; }
+    #talentWorkspace:fullscreen { width: 100%; height: 100%; margin: 0; border-radius: 0; background: var(--card); }
+    #talentWorkspace:fullscreen .tree-panel { height: 100%; }
     .tree-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 12px; border-top: 1px solid var(--line); background: var(--card); flex: none }
     .tree-zoom { display: flex; align-items: center; gap: 6px }
     .tree-zoom button { min-width: 35px; min-height: 34px; border: 1px solid var(--line); border-radius: 8px; background: white; cursor: pointer; font-weight: 750 }
@@ -123,7 +146,7 @@
         <div class="hero-summary">
           <span>Build atual</span>
           <strong id="heroBuildName">Meu Ninja</strong>
-          <div><b id="heroVillage">Sem vila</b><i></i><b id="heroClan">Sem clã</b><i></i><b id="heroLevel">Nível 90</b></div>
+          <div><b id="heroVillage">Sem vila</b><i></i><b id="heroClan">Sem clã</b><i></i><b id="heroLevel">Nível 75</b></div>
         </div>
       </div>
 
@@ -142,9 +165,9 @@
           </div>
 
           <div class="level-row">
-            <div><label class="field-label" for="level">Nível</label><input id="level" class="number-input" type="number" min="1" max="90" value="90"></div>
-            <input id="levelRange" type="range" min="1" max="90" value="90" aria-label="Nível">
-            <b id="levelBadge">90</b>
+            <div><label class="field-label" for="level">Nível</label><input id="level" class="number-input" type="number" min="1" max="75" value="75"></div>
+            <input id="levelRange" type="range" min="1" max="75" value="75" aria-label="Nível">
+            <b id="levelBadge">75</b>
           </div>
 
           <label class="field-label">Maestrias <small>escolha até 2</small></label>
@@ -161,11 +184,6 @@
           <p class="damage-note">Digite o valor base no campo ou use os botões − e +.</p>
           <div class="budget-bar"><span id="budgetFill"></span></div>
           <div class="budget-copy"><span><b id="attributeUsed">0</b> alocados</span><span><b id="attributeTotal">0</b> pontos no nível</span></div>
-          <div class="guild-buff">
-            <label for="guildBuff">Buff de guilda <output id="guildBuffValue" for="guildBuff">0%</output></label>
-            <input type="range" id="guildBuff" min="0" max="10" step="1" value="0" aria-describedby="guildBuffNote">
-            <small id="guildBuffNote">Aplica sobre cada atributo base, arredondado para baixo.</small>
-          </div>
           <button class="reset-btn" id="resetAttributes">Redistribuir atributos</button>
           <details class="combat-detail">
             <summary>Anéis de atributos</summary>
@@ -255,8 +273,10 @@
               <output id="treeZoomValue">100%</output>
               <button type="button" id="treeZoomIn" aria-label="Aumentar zoom">+</button>
               <button type="button" id="treeFit">Ver tudo</button>
+              <button type="button" id="treeExpand">Tela cheia</button>
             </div>
             <label class="tree-pan" for="treePan">Mover na horizontal <input type="range" id="treePan" min="0" max="0" step="1" value="0"></label>
+            <span class="damage-note" style="margin:0">Duplo clique libera caminho · botão direito remove · roda do mouse ajusta o zoom</span>
           </div>
         </section>
         <aside class="talent-detail" id="talentDetail"></aside>
