@@ -100,6 +100,9 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     chooseJutsuSlot: index => elements.get('#jutsuSlots').handlers.click({ target: {
       closest: () => ({ dataset: { jutsuSlot: String(index) } })
     } }),
+    chooseJutsu: id => elements.get('#jutsuPicker').handlers.click({ target: {
+      closest: () => ({ dataset: { jutsuChoice: id } })
+    } }),
     removeJutsu: () => elements.get('#removeJutsuSlot').handlers.click(),
     editRing: (ring, slot, field, value) => elements.get('#ringSlots').handlers.input({ target: { dataset: { ring, slot, field }, value } }),
     typeStat: (statValue, value) => elements.get('#attributeList').handlers.focusout({ target: { dataset: { statValue }, value } }),
@@ -415,19 +418,20 @@ const invisibility = 'jutsu-cloak-of-invisibility-technique';
 const loadout = openBuild(90, 1, { masteries: [], learned: ['gj.t2', 'gj.js', 'nj.js', 'sp.js'] });
 assert.equal(loadout.saved().jutsuSlots.length, 15);
 assert.equal((loadout.html('#jutsuSlots').match(/data-jutsu-slot=/g) || []).length, 15);
+assert.match(loadout.html('#jutsuPicker'), /data-jutsu-choice="jutsu-substitution-technique"[^>]*>\s*<img[^>]*jutsu-icon-6\.png/);
 assert.match(loadout.html('#jutsuPicker'), /Substituição.*Invisibilidade/);
-assert.match(loadout.html('#jutsuPicker'), /value="talent:gj.t2"/);
+assert.match(loadout.html('#jutsuPicker'), /data-jutsu-choice="talent:gj.t2"/);
 assert.doesNotMatch(loadout.html('#jutsuPicker'), /talent:gj\.js|Jutsu Repertoire/);
 loadout.select('gj.js');
 assert.match(loadout.detail(), /Bônus passivo/);
 loadout.select('gj.t2');
 assert.match(loadout.detail(), /JUTSU ATIVO/);
 assert.match(loadout.detail(), /oculta nomes e barras de vida/);
-loadout.change('#jutsuPicker', substitution);
-loadout.change('#jutsuPicker', substitution);
-loadout.change('#jutsuPicker', invisibility);
+loadout.chooseJutsu(substitution);
+loadout.chooseJutsu(substitution);
+loadout.chooseJutsu(invisibility);
 loadout.chooseJutsuSlot(14);
-loadout.change('#jutsuPicker', 'talent:gj.t2');
+loadout.chooseJutsu('talent:gj.t2');
 assert.equal(loadout.text('#jutsuSlotCount'), '3 / 15');
 assert.deepEqual(loadout.saved().jutsuSlots.slice(0, 3), [substitution, invisibility, '']);
 assert.equal(loadout.saved().jutsuSlots[14], 'talent:gj.t2');

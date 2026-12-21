@@ -673,23 +673,22 @@
     $('#jutsuSlotCount').textContent = `${equipped.size} / ${capacity}`;
     $('#jutsuSlots').innerHTML = state.jutsuSlots.map((id, index) => {
       const entry = jutsuChoices.get(id);
+      const label = index >= capacity ? 'Requer talento Repertório de Jutsus' : entry ? `${entry.name}${entry.unlocked ? '' : ' · requisito pendente'}` : 'Vazio';
       return `<button type="button" class="jutsu-slot ${entry && !entry.unlocked ? 'pending' : ''}" data-jutsu-slot="${index}" ${index >= capacity ? 'disabled' : ''}
-        aria-pressed="${index === selectedJutsuSlot}" aria-label="Espaço ${index + 1} · ${esc(entry?.name || 'vazio')}"
-        title="${esc(index >= capacity ? 'Requer talento Repertório de Jutsus' : entry?.name || 'Vazio')}"><span>${index + 1}</span>${jutsuIcon(entry?.icon)}<strong>${esc(entry?.name || (index >= capacity ? 'Bloqueado' : '+'))}</strong></button>`;
+        aria-pressed="${index === selectedJutsuSlot}" aria-label="Espaço ${index + 1} · ${esc(label)}"
+        title="${esc(label)}"><span>${index + 1}</span>${jutsuIcon(entry?.icon) || `<strong>${esc(entry?.name || (index >= capacity ? 'Bloqueado' : '+'))}</strong>`}</button>`;
     }).join('');
     const selected = state.jutsuSlots[selectedJutsuSlot];
     const groups = new Map();
     for (const [id, entry] of jutsuChoices) {
       if (!entry.unlocked || equipped.has(id) && id !== selected) continue;
       if (!groups.has(entry.group)) groups.set(entry.group, []);
-      groups.get(entry.group).push(`<option value="${esc(id)}">${esc(entry.name)}</option>`);
+      groups.get(entry.group).push(`<button type="button" class="jutsu-choice" data-jutsu-choice="${esc(id)}" aria-label="${esc(entry.name)}" title="${esc(entry.name)}" aria-pressed="${id === selected}">${jutsuIcon(entry.icon) || esc(entry.name)}</button>`);
     }
-    $('#jutsuPickerLabel').textContent = `Espaço ${selectedJutsuSlot + 1}`;
-    const picker = $('#jutsuPicker');
-    picker.innerHTML = '<option value="">Escolher um jutsu</option>' +
-      (selected && !jutsuChoices.get(selected).unlocked ? `<option value="${esc(selected)}" disabled>${esc(jutsuChoices.get(selected).name)} · requisito pendente</option>` : '') +
-      [...groups].map(([group, options]) => `<optgroup label="${esc(group)}">${options.join('')}</optgroup>`).join('');
-    picker.value = selected;
+    $('#jutsuPickerLabel').textContent = `Escolha um jutsu para o espaço ${selectedJutsuSlot + 1}`;
+    $('#jutsuPicker').innerHTML = groups.size
+      ? [...groups].map(([group, options]) => `<div class="jutsu-picker-group"><h3>${esc(group)}</h3><div class="jutsu-picker-icons">${options.join('')}</div></div>`).join('')
+      : '<p class="damage-note">Nenhum outro jutsu disponível com esta build.</p>';
     $('#removeJutsuSlot').disabled = !selected;
     $('#equippedJutsuGrid').innerHTML = equipped.size
       ? state.jutsuSlots.slice(0, capacity).map((id, index) => {
@@ -1201,22 +1200,23 @@
   $('#characterName').addEventListener('input', event => { state.name = event.target.value || 'Meu Ninja'; $('#heroBuildName').textContent = state.name; persist(); });
   $('#jutsuSlots').addEventListener('click', ({ target }) => {
     const slot = target.closest('[data-jutsu-slot]');
-    if (!slot) return;
+    if (!slot || Number(slot.dataset.jutsuSlot) >= jutsuCapacity()) return;
     selectedJutsuSlot = Number(slot.dataset.jutsuSlot);
     renderJutsuLoadout();
     $('#jutsuPicker').focus();
   });
-  $('#jutsuPicker').addEventListener('change', ({ target }) => {
-    const id = target.value;
+  $('#jutsuPicker').addEventListener('click', ({ target }) => {
+    const choice = target.closest('[data-jutsu-choice]');
+    if (!choice) return;
+    const id = choice.dataset.jutsuChoice;
     const capacity = jutsuCapacity();
-    if (selectedJutsuSlot >= capacity || id && (!jutsuChoices.get(id)?.unlocked || (state.jutsuSlots.slice(0, capacity).includes(id) && state.jutsuSlots[selectedJutsuSlot] !== id))) return;
-    if (id) state.jutsuSlots = state.jutsuSlots.map((value, index) => index >= capacity && value === id ? '' : value);
+    if (selectedJutsuSlot >= capacity || !jutsuChoices.get(id)?.unlocked || (state.jutsuSlots.slice(0, capacity).includes(id) && state.jutsuSlots[selectedJutsuSlot] !== id)) return;
+    state.jutsuSlots = state.jutsuSlots.map((value, index) => index >= capacity && value === id ? '' : value);
     state.jutsuSlots[selectedJutsuSlot] = id;
-    if (id) {
-      const next = state.jutsuSlots.indexOf('');
-      if (next !== -1) selectedJutsuSlot = next;
-    }
+    const next = state.jutsuSlots.slice(0, capacity).indexOf('');
+    if (next !== -1) selectedJutsuSlot = next;
     renderJutsuLoadout();
+    $('#jutsuPicker').focus({ preventScroll: true });
     persist();
   });
   $('#removeJutsuSlot').addEventListener('click', () => {

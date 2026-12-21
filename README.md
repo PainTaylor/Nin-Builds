@@ -18,7 +18,7 @@ Em **Anéis de atributos**, escolha o modelo e a variante de cada anel ou preenc
 
 Use **Condições de combate** para testar efeitos situacionais. Jutsus aprendidos por talentos aparecem no resumo com o grau mais alto aprendido. Os dados confiáveis de dano entram na estimativa, e técnicas com fórmula desconhecida exibem os dados disponíveis.
 
-Em **Barra de jutsus**, equipe até 12 técnicas ativas inicialmente e até 15 com Repertório de Jutsus, incluindo utilidades como Substituição e Manto da Invisibilidade. Escolha um espaço para substituir ou remover sua técnica. As estatísticas da barra acompanham os atributos, equipamentos e talentos da build. Bônus passivos continuam aplicados sem ocupar espaço.
+Em **Barra de jutsus**, equipe até 12 técnicas ativas inicialmente e até 15 com Repertório de Jutsus, incluindo utilidades como Substituição e Manto da Invisibilidade. Escolha um espaço e clique no ícone da técnica desejada. Passe o cursor sobre um ícone para ver o nome. As estatísticas da barra acompanham os atributos, equipamentos e talentos da build. Bônus passivos continuam aplicados sem ocupar espaço.
 
 Os ícones de jutsus da barra, do catálogo e das fichas de talentos ativos são distribuídos localmente em `dist/assets/jutsus`, com o mapeamento do [Nin Guide](https://nin-guide.com/builds?lang=pt).
 
