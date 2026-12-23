@@ -66,12 +66,16 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     ...savedOptions
   })]]);
   let handleClick;
+  const frames = [];
   const document = {
     querySelector(selector) {
       if (!elements.has(selector)) {
         elements.set(selector, {
-          value: '', style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} },
-          handlers: {}, setAttribute() {}, addEventListener(type, handle) { this.handlers[type] = handle; }, focus() {}
+          value: '', style: { setProperty() {} }, dataset: {}, classList: { toggle() {}, add() {}, remove() {} },
+          clientWidth: 800, clientHeight: 600, attributes: {}, handlers: {},
+          getBoundingClientRect() { return { left: 0, top: 0, width: 800, height: 600 }; },
+          setPointerCapture() {}, setAttribute(name, value) { this.attributes[name] = value; },
+          addEventListener(type, handle) { this.handlers[type] = handle; }, focus() {}
         });
       }
       return elements.get(selector);
@@ -83,7 +87,7 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
     window: { NIN_DATA: structuredClone(data), NIN_TALENT_ICONS: icons, NIN_GUIDE: structuredClone(guide) },
     document, location: { hash: '' }, structuredClone,
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
-    clearTimeout() {}, setTimeout() {}
+    clearTimeout() {}, setTimeout() {}, requestAnimationFrame(fn) { frames.push(fn); return frames.length; }
   };
   vm.runInNewContext(fs.readFileSync('dist/app.js', 'utf8'), context);
   const click = (selector, dataset) => handleClick({ target: {
@@ -91,6 +95,10 @@ function openBuild(level, activePath = 5, savedOptions = {}) {
   } });
   const toolValue = id => elements.get('#toolGrid').innerHTML.match(new RegExp(`id="${id}">([^<]+)`))?.[1];
   return {
+    treeEvent: (type, event = {}) => elements.get('#treeScroll').handlers[type](event),
+    treeButton: id => elements.get(id).handlers.click(),
+    treeView: () => elements.get('#talentTree').attributes.viewBox.split(' ').map(Number),
+    flushTree: () => { const pending = frames.splice(0); pending.forEach(fn => fn()); return pending.length; },
     select: talent => click('[data-talent]', { talent }),
     unlock: talent => click('[data-unlock-path]', { unlockPath: talent }),
     village: village => click('[data-village]', { village }),
@@ -459,3 +467,29 @@ assert.match(medicLoadout.html('#equippedJutsuGrid'), /97,87<\/strong><small>CUR
 medicLoadout.typeStat('cha', '150');
 assert.match(medicLoadout.html('#equippedJutsuGrid'), /102,92<\/strong><small>CURA POR PULSO/);
 console.log('Barra de jutsus: 15 espaços, utilidades, talentos ativos, passivas, persistência e recálculo.');
+
+const navigation = openBuild(75);
+navigation.flushTree();
+const initialView = navigation.treeView();
+const treeMarkup = navigation.html('#talentTree');
+assert.ok(initialView[2] >= 4300 && initialView[3] >= 4300);
+const wheel = { clientX: 480, clientY: 300, deltaY: -120, deltaMode: 0, preventDefault() {} };
+for (let i = 0; i < 8; i++) navigation.treeEvent('wheel', wheel);
+assert.equal(navigation.flushTree(), 1, 'Wheel events must share one animation frame');
+const zoomedView = navigation.treeView();
+assert.ok(zoomedView[2] < initialView[2]);
+const pointer = { pointerId: 1, isPrimary: true, button: 0, clientX: 400, clientY: 300 };
+navigation.treeEvent('pointerdown', pointer);
+navigation.treeEvent('pointermove', { ...pointer, clientX: 440 });
+navigation.treeEvent('pointermove', { ...pointer, clientX: 470 });
+navigation.treeEvent('pointerup', pointer);
+assert.equal(navigation.flushTree(), 1, 'Drag events must share one animation frame');
+assert.ok(navigation.treeView()[0] < zoomedView[0], 'Dragging right moves the view left');
+let prevented = false;
+navigation.treeEvent('click', { preventDefault() { prevented = true; }, stopPropagation() {} });
+assert.ok(prevented, 'A pan must not select a talent');
+assert.equal(navigation.html('#talentTree'), treeMarkup, 'Navigation must not rebuild nodes');
+navigation.treeButton('#treeFit');
+navigation.flushTree();
+assert.deepEqual(navigation.treeView(), initialView);
+console.log('Mapa de talentos: zoom agrupado, arraste, seleção protegida e ajuste da visualização.');

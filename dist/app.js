@@ -112,8 +112,10 @@
   let catalogVillage = state.village || 'Leaf';
   let treeZoom = .25;
   let treeNeedsFit = true;
-  let treeWidth = 0;
-  let treeHeight = 0;
+  const TREE_SIZE = 4300;
+  let treeCenter = { x: 0, y: 0 };
+  let treeFrame = null;
+  let treeRenderKey = '';
   const $ = selector => document.querySelector(selector);
   const $$ = selector => [...document.querySelectorAll(selector)];
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -935,49 +937,80 @@
     return lines.slice(0, 2);
   }
 
-  function syncTreePan() {
+  function treeViewport() {
     const host = $('#treeScroll');
-    const pan = $('#treePan');
-    const max = Math.max(0, (host.scrollWidth - host.clientWidth) || 0);
-    pan.max = max;
-    pan.value = Math.min(max, Math.round(host.scrollLeft || 0));
-    pan.disabled = max === 0;
+    return { width: host.clientWidth || TREE_SIZE * treeZoom, height: host.clientHeight || TREE_SIZE * treeZoom };
+  }
+
+  function clampTreeCenter() {
+    const { width, height } = treeViewport();
+    const limitX = Math.max(0, (TREE_SIZE - width / treeZoom) / 2);
+    const limitY = Math.max(0, (TREE_SIZE - height / treeZoom) / 2);
+    treeCenter.x = clamp(treeCenter.x, -limitX, limitX);
+    treeCenter.y = clamp(treeCenter.y, -limitY, limitY);
+    return limitX;
   }
 
   function resizeTree() {
     const svg = $('#talentTree');
-    svg.setAttribute('width', Math.max(1, Math.round(treeWidth * treeZoom)));
-    svg.setAttribute('height', Math.max(1, Math.round(treeHeight * treeZoom)));
-    svg.setAttribute('data-overview', treeZoom < .55 ? 'true' : 'false');
-    svg.setAttribute('style', `--wheel-zoom: ${treeZoom}`);
-    $('#treeZoomValue').textContent = `${Math.round(treeZoom * 100)}%`;
-    $('#treeZoomOut').disabled = treeZoom <= .08;
-    $('#treeZoomIn').disabled = treeZoom >= 2;
-    syncTreePan();
+    const { width, height } = treeViewport();
+    const limitX = clampTreeCenter();
+    const viewWidth = width / treeZoom, viewHeight = height / treeZoom;
+    svg.setAttribute('viewBox', `${treeCenter.x - viewWidth / 2} ${treeCenter.y - viewHeight / 2} ${viewWidth} ${viewHeight}`);
+    const overview = treeZoom < .55 ? 'true' : 'false';
+    if (svg.dataset.overview !== overview) svg.dataset.overview = overview;
+    const compact = treeZoom < .28 ? 'true' : 'false';
+    if (svg.dataset.compact !== compact) svg.dataset.compact = compact;
+    const zoomLabel = `${Math.round(treeZoom * 100)}%`;
+    if ($('#treeZoomValue').textContent !== zoomLabel) {
+      svg.style.setProperty('--wheel-zoom', treeZoom);
+      $('#treeZoomValue').textContent = zoomLabel;
+      $('#treeZoomOut').disabled = treeZoom <= .05;
+      $('#treeZoomIn').disabled = treeZoom >= 2;
+    }
+    const pan = $('#treePan');
+    pan.max = Math.round(limitX * 2);
+    pan.value = Math.round(treeCenter.x + limitX);
+    pan.disabled = limitX === 0;
   }
 
-  function setTreeZoom(next, fit = false) {
-    const host = $('#treeScroll');
-    const x = host.scrollLeft + host.clientWidth / 2;
-    const y = host.scrollTop + host.clientHeight / 2;
+  function scheduleTreeResize() {
+    if (treeFrame !== null) return;
+    treeFrame = requestAnimationFrame(() => {
+      treeFrame = null;
+      resizeTree();
+    });
+  }
+
+  function setTreeZoom(next, anchor = null) {
     const before = treeZoom;
-    treeZoom = clamp(next, .08, 2);
-    resizeTree();
-    host.scrollLeft = fit ? 0 : x * treeZoom / before - host.clientWidth / 2;
-    host.scrollTop = fit ? 0 : y * treeZoom / before - host.clientHeight / 2;
-    syncTreePan();
+    treeZoom = clamp(next, .05, 2);
+    if (anchor) {
+      treeCenter.x += anchor.x * (1 / before - 1 / treeZoom);
+      treeCenter.y += anchor.y * (1 / before - 1 / treeZoom);
+    }
+    clampTreeCenter();
+    scheduleTreeResize();
+  }
+
+  function fitTree() {
+    const { width, height } = treeViewport();
+    treeCenter = { x: 0, y: 0 };
+    treeNeedsFit = false;
+    setTreeZoom(Math.min(1, (width - 4) / TREE_SIZE, (height - 4) / TREE_SIZE));
+  }
+
+  function highlightSelectedTalent() {
+    $$('#talentTree .selected-talent').forEach(node => node.classList.remove('selected-talent'));
+    if (state.selectedTalent) $(`#talentTree [data-talent="${state.selectedTalent}"]`)?.classList.add('selected-talent');
   }
 
   const wheelColors = ['#f59a78', '#c7a5ed', '#76bde8', '#61d4c5', '#e8c46c', '#f1d3a0', '#b3d39a', '#abc8fa'];
   const pathAngle = index => -Math.PI / 2 + index * Math.PI / 4;
   const polar = (radius, angle) => ({ x: radius * Math.cos(angle), y: radius * Math.sin(angle) });
   function focusTalentPath(index) {
-    const host = $('#treeScroll');
-    const point = polar(1050, pathAngle(index));
+    treeCenter = polar(1050, pathAngle(index));
     setTreeZoom(.68);
-    host.scrollLeft = (point.x + treeWidth / 2) * treeZoom - host.clientWidth / 2;
-    host.scrollTop = (point.y + treeHeight / 2) * treeZoom - host.clientHeight / 2;
-    syncTreePan();
   }
 
   function renderTalentTree() {
@@ -986,6 +1019,12 @@
     $('#activePathName').textContent = path.id === 'clan' && state.clan ? `Clã ${state.clan}` : pathName(path);
     const count = path.talents.filter(slot => TALENTS.get(slot.id)?.name).length;
     $('#activePathMeta').textContent = `${count} talentos · abre no nível ${path.unlockLevel}`;
+    const renderKey = JSON.stringify([state.village, state.clan, state.level, state.learned]);
+    if (renderKey === treeRenderKey) {
+      highlightSelectedTalent();
+      return;
+    }
+    treeRenderKey = renderKey;
     const radii = { Apex: 22, Capstone: 20, Grand: 18, Major: 16 };
     const visiblePaths = PATHS.map((branch, index) => ({ branch, index }))
       .filter(({ branch }) => branch.id !== 'clan' || state.clan !== GENIUS);
@@ -1000,8 +1039,6 @@
         return { talent, ...point, radius: talent.name ? radii[talent.size] || 13 : 3 };
       });
     });
-    treeWidth = treeHeight = 4300;
-    svg.setAttribute('viewBox', `-2150 -2150 ${treeWidth} ${treeHeight}`);
     const byId = new Map(nodes.map(node => [node.talent.id, node]));
     const learned = learnedSet();
     let html = '<g class="wheel-rings" aria-hidden="true">' +
@@ -1053,10 +1090,7 @@
     svg.innerHTML = html;
     resizeTree();
     const host = $('#treeScroll');
-    if (treeNeedsFit && host.clientWidth > 0 && host.clientHeight > 0) {
-      treeNeedsFit = false;
-      setTreeZoom(Math.min(1, (host.clientWidth - 4) / treeWidth, (host.clientHeight - 4) / treeHeight), true);
-    }
+    if (treeNeedsFit && host.clientWidth > 0 && host.clientHeight > 0) fitTree();
     applyTalentSearch();
   }
 
@@ -1128,7 +1162,8 @@
     state.learned = state.learned.filter(id => TALENTS.get(id).pathId !== 'clan');
     state.activePath = clan && clan !== GENIUS ? CLAN_PATH_INDEX : 0;
     state.selectedTalent = '';
-    $('#treeScroll').scrollLeft = 0;
+    treeNeedsFit = true;
+    treeCenter = { x: 0, y: 0 };
   }
 
   document.addEventListener('click', event => {
@@ -1181,7 +1216,7 @@
     if (node) {
       state.selectedTalent = node.dataset.talent;
       state.activePath = TALENTS.get(state.selectedTalent).pathIndex;
-      $$('#talentTree .talent-node').forEach(item => item.classList.toggle('selected-talent', item.dataset.talent === state.selectedTalent));
+      renderTalentTree();
       renderPathTabs();
       renderTalentDetail();
       persist();
@@ -1238,6 +1273,7 @@
     event.preventDefault();
     state.selectedTalent = node.dataset.talent;
     state.activePath = TALENTS.get(state.selectedTalent).pathIndex;
+    renderTalentTree();
     renderPathTabs();
     renderTalentDetail();
     persist();
@@ -1306,7 +1342,8 @@
   $('#shareBuild').addEventListener('click', async () => { const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(state)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); const url = `${location.href.split('#')[0]}#b=${encoded}`; try { await navigator.clipboard.writeText(url); toast('Link da build copiado.'); } catch (_) { prompt('Copie o link da build:', url); } });
 
   let drag = null;
-  $('#treeScroll').addEventListener('scroll', syncTreePan);
+  let suppressTreeClick = false;
+  const treeHost = $('#treeScroll');
   $('#talentTree').addEventListener('dblclick', event => {
     const node = event.target.closest('[data-talent]');
     if (!node) return;
@@ -1328,17 +1365,21 @@
     state.learned = state.learned.filter(id => id !== talent.id);
     renderAll();
   });
-  $('#treeScroll').addEventListener('wheel', event => {
+  treeHost.addEventListener('wheel', event => {
     event.preventDefault();
-    setTreeZoom(treeZoom * (event.deltaY < 0 ? 1.15 : 1 / 1.15));
+    if (!event.deltaY) return;
+    const rect = treeHost.getBoundingClientRect();
+    const anchor = { x: event.clientX - rect.left - rect.width / 2, y: event.clientY - rect.top - rect.height / 2 };
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height : 1);
+    setTreeZoom(treeZoom * Math.exp(clamp(-delta * .0018, -.5, .5)), anchor);
   }, { passive: false });
-  $('#treePan').addEventListener('input', event => { $('#treeScroll').scrollLeft = Number(event.target.value); });
+  $('#treePan').addEventListener('input', event => {
+    treeCenter.x = Number(event.target.value) - Number(event.target.max) / 2;
+    scheduleTreeResize();
+  });
   $('#treeZoomOut').addEventListener('click', () => setTreeZoom(treeZoom / 1.25));
   $('#treeZoomIn').addEventListener('click', () => setTreeZoom(treeZoom * 1.25));
-  $('#treeFit').addEventListener('click', () => {
-    const host = $('#treeScroll');
-    setTreeZoom(Math.min(1, (host.clientWidth - 4) / treeWidth, (host.clientHeight - 4) / treeHeight), true);
-  });
+  $('#treeFit').addEventListener('click', fitTree);
   $('#treeExpand').addEventListener('click', async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -1347,14 +1388,59 @@
   });
   document.addEventListener('fullscreenchange', () => {
     $('#treeExpand').textContent = document.fullscreenElement ? 'Sair da tela cheia' : 'Tela cheia';
-    const host = $('#treeScroll');
-    setTreeZoom(Math.min(1, (host.clientWidth - 4) / treeWidth, (host.clientHeight - 4) / treeHeight), true);
+    fitTree();
   });
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncTreePan).observe($('#treeScroll'));
-  $('#treeScroll').addEventListener('pointerdown', event => { if (event.target.closest('.talent-node')) return; const host = $('#treeScroll'); drag = { x: event.clientX, y: event.clientY, left: host.scrollLeft, top: host.scrollTop }; host.setPointerCapture(event.pointerId); });
-  $('#treeScroll').addEventListener('pointermove', event => { if (!drag) return; const host = $('#treeScroll'); host.scrollLeft = drag.left - (event.clientX - drag.x); host.scrollTop = drag.top - (event.clientY - drag.y); });
-  $('#treeScroll').addEventListener('pointerup', () => { drag = null; });
-  $('#treeScroll').addEventListener('pointercancel', () => { drag = null; });
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
+    if (treeNeedsFit && treeHost.clientWidth && treeHost.clientHeight) fitTree();
+    else scheduleTreeResize();
+  }).observe(treeHost);
+
+  treeHost.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressTreeClick = false;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, center: { ...treeCenter }, moving: false };
+  });
+  treeHost.addEventListener('pointermove', event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.moving) {
+      if (Math.hypot(dx, dy) < 5) return;
+      drag.moving = true;
+      suppressTreeClick = true;
+      treeHost.setPointerCapture(event.pointerId);
+      treeHost.classList.add('dragging');
+    }
+    treeCenter.x = drag.center.x - dx / treeZoom;
+    treeCenter.y = drag.center.y - dy / treeZoom;
+    scheduleTreeResize();
+  });
+  function finishTreeDrag(event) {
+    if (!drag || event.pointerId !== drag.id) return;
+    drag = null;
+    treeHost.classList.remove('dragging');
+  }
+  treeHost.addEventListener('pointerup', finishTreeDrag);
+  treeHost.addEventListener('pointercancel', finishTreeDrag);
+  treeHost.addEventListener('lostpointercapture', finishTreeDrag);
+  treeHost.addEventListener('pointerleave', event => {
+    if (drag && !drag.moving) finishTreeDrag(event);
+  });
+  treeHost.addEventListener('click', event => {
+    if (!suppressTreeClick) return;
+    suppressTreeClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+  treeHost.addEventListener('selectstart', event => event.preventDefault());
+  treeHost.addEventListener('dragstart', event => event.preventDefault());
+  treeHost.addEventListener('keydown', event => {
+    const movement = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (!movement) return;
+    event.preventDefault();
+    treeCenter.x += movement[0] * 80 / treeZoom;
+    treeCenter.y += movement[1] * 80 / treeZoom;
+    scheduleTreeResize();
+  });
 
   renderAll();
 })();
